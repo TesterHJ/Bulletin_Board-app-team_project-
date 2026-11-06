@@ -9,6 +9,7 @@ class Post {
   final DateTime createdAt;
   final int likeCount;
   final int commentCount;
+  final int reportCount;
   final String category;
   final String? imageUrl;
 
@@ -21,6 +22,7 @@ class Post {
     required this.createdAt,
     this.likeCount = 0,
     this.commentCount = 0,
+    this.reportCount = 0,
     this.category = '전체',
     this.imageUrl,
   });
@@ -36,6 +38,7 @@ class Post {
       createdAt: (data['createdAt'] as Timestamp?)?.toDate() ?? DateTime.now(),
       likeCount: data['likeCount'] ?? 0,
       commentCount: data['commentCount'] ?? 0,
+      reportCount: data['reportCount'] ?? 0,
       category: data['category'] ?? '전체',
       imageUrl: data['imageUrl'],
     );
@@ -50,6 +53,7 @@ class Post {
       'createdAt': Timestamp.fromDate(createdAt),
       'likeCount': likeCount,
       'commentCount': commentCount,
+      'reportCount': reportCount,
       'category': category,
       'imageUrl': imageUrl,
     };
@@ -62,6 +66,8 @@ class Comment {
   final String authorName;
   final String content;
   final DateTime createdAt;
+  final String? parentId;
+  final bool isDeleted;
 
   Comment({
     required this.id,
@@ -69,6 +75,8 @@ class Comment {
     required this.authorName,
     required this.content,
     required this.createdAt,
+    this.parentId,
+    this.isDeleted = false,
   });
 
   factory Comment.fromFirestore(DocumentSnapshot doc) {
@@ -76,9 +84,22 @@ class Comment {
     return Comment(
       id: doc.id,
       authorId: data['authorId'] ?? '',
-      authorName: data['authorName'] ?? '',
+      authorName: data['authorName'] ?? '익명',
       content: data['content'] ?? '',
       createdAt: (data['createdAt'] as Timestamp?)?.toDate() ?? DateTime.now(),
+      parentId: data['parentId'],
+      isDeleted: data['isDeleted'] ?? false,
     );
+  }
+
+  Map<String, dynamic> toMap() {
+    return {
+      'authorId': authorId,
+      'authorName': authorName,
+      'content': content,
+      'createdAt': Timestamp.fromDate(createdAt),
+      'parentId': parentId,
+      'isDeleted': isDeleted,
+    };
   }
 }

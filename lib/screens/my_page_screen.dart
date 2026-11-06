@@ -1,10 +1,14 @@
 import 'package:flutter/material.dart';
+import 'admin_dashboard_screen.dart'; // 관리자 대시보드 화면 임포트
 
 class MyPageScreen extends StatelessWidget {
   const MyPageScreen({super.key});
 
   @override
   Widget build(BuildContext context) {
+    // TODO: 로그인 및 Role 도입 시 유저 문서의 role == 'admin' 조건으로 교체
+    const bool isAdmin = true;
+
     return Scaffold(
       backgroundColor: Colors.white,
       appBar: AppBar(
@@ -38,13 +42,36 @@ class MyPageScreen extends StatelessWidget {
                     ),
                   ),
                   const SizedBox(height: 12),
-                  const Text(
-                    '테스터3',
-                    style: TextStyle(
-                      fontSize: 18,
-                      fontWeight: FontWeight.bold,
-                      color: Colors.black87,
-                    ),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      const Text(
+                        '테스터3',
+                        style: TextStyle(
+                          fontSize: 18,
+                          fontWeight: FontWeight.bold,
+                          color: Colors.black87,
+                        ),
+                      ),
+                      if (isAdmin) ...[
+                        const SizedBox(width: 6),
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFF1E60E6),
+                            borderRadius: BorderRadius.circular(4),
+                          ),
+                          child: const Text(
+                            '관리자',
+                            style: TextStyle(
+                              color: Colors.white,
+                              fontSize: 11,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ],
                   ),
                   const SizedBox(height: 4),
                   const Text(
@@ -66,18 +93,14 @@ class MyPageScreen extends StatelessWidget {
               icon: Icons.article_outlined,
               title: '내가 쓴 글',
               trailingText: '??개',
-              onTap: () {
-                // 추후 '내가 쓴 글 목록' 페이지 연결
-              },
+              onTap: () {},
             ),
             _buildDivider(),
             _buildMenuItem(
               icon: Icons.chat_bubble_outline,
               title: '내가 쓴 댓글',
               trailingText: '??개',
-              onTap: () {
-                // 추후 '내가 쓴 댓글 목록' 페이지 연결
-              },
+              onTap: () {},
             ),
             _buildDivider(),
             _buildMenuItem(
@@ -85,6 +108,27 @@ class MyPageScreen extends StatelessWidget {
               title: '계정 설정',
               onTap: () {},
             ),
+
+            // 관리자 전용 메뉴 (계정 설정 아래 배치, isAdmin == true일 때만 노출)
+            if (isAdmin) ...[
+              _buildDivider(),
+              _buildMenuItem(
+                icon: Icons.admin_panel_settings_outlined,
+                title: '관리자 기능',
+                textColor: const Color(0xFF1E60E6),
+                iconColor: const Color(0xFF1E60E6),
+                trailingText: '관리자',
+                onTap: () {
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) => const AdminDashboardScreen(), // 대시보드로 이동
+                    ),
+                  );
+                },
+              ),
+            ],
+
             _buildDivider(),
             _buildMenuItem(
               icon: Icons.logout,

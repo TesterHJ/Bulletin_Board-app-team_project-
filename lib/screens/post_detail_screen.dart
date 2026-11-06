@@ -14,7 +14,138 @@ class PostDetailScreen extends StatefulWidget {
 
 class _PostDetailScreenState extends State<PostDetailScreen> {
   final TextEditingController _commentController = TextEditingController();
+  final FocusNode _commentFocusNode = FocusNode();
 
+  // 대댓글(답글) 작성 대상 정보 저장
+  String? _replyToCommentId;
+  String? _replyToAuthorName;
+
+  @override
+  void dispose() {
+    _commentController.dispose();
+    _commentFocusNode.dispose();
+    super.dispose();
+  }
+
+  // 게시글 신고 처리 다이얼로그 및 Firestore 저장
+  Future<void> _reportPost(Post post) async {
+    final reasons = ['부적절한 내용 / 욕설', '광고 / 스팸', '도배 / 중복 게시', '음란물', '기타'];
+    String selectedReason = reasons.first;
+    final customReasonController = TextEditingController();
+
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) {
+        return StatefulBuilder(
+          builder: (context, setDialogState) {
+            return AlertDialog(
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+              title: const Row(
+                children: [
+                  Icon(Icons.report_problem_outlined, color: Colors.redAccent, size: 22),
+                  SizedBox(width: 8),
+                  Text('게시글 신고', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+                ],
+              ),
+              content: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text('신고 사유를 선택해주세요.', style: TextStyle(fontSize: 13, color: Colors.black87)),
+                    const SizedBox(height: 8),
+                    DropdownButtonFormField<String>(
+                      isExpanded: true,
+                      value: selectedReason,
+                      decoration: const InputDecoration(
+                        border: OutlineInputBorder(),
+                        contentPadding: EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                        isDense: true,
+                      ),
+                      items: reasons.map((r) {
+                        return DropdownMenuItem(
+                          value: r,
+                          child: Text(r, style: const TextStyle(fontSize: 13)),
+                        );
+                      }).toList(),
+                      onChanged: (val) {
+                        if (val != null) {
+                          setDialogState(() => selectedReason = val);
+                        }
+                      },
+                    ),
+                    if (selectedReason == '기타') ...[
+                      const SizedBox(height: 10),
+                      TextField(
+                        controller: customReasonController,
+                        maxLines: 2,
+                        decoration: const InputDecoration(
+                          hintText: '신고 사유를 직접 입력해주세요.',
+                          hintStyle: TextStyle(fontSize: 12),
+                          border: OutlineInputBorder(),
+                          isDense: true,
+                        ),
+                        style: const TextStyle(fontSize: 13),
+                      ),
+                    ],
+                    const SizedBox(height: 14),
+                    const Text(
+                      '정말 이 게시글을 신고하시겠습니까?\n허위 신고 시 제재를 받을 수 있습니다.',
+                      style: TextStyle(fontSize: 12, color: Colors.redAccent, height: 1.4),
+                    ),
+                  ],
+                ),
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.pop(ctx, false),
+                  child: const Text('취소', style: TextStyle(color: Colors.grey)),
+                ),
+                TextButton(
+                  onPressed: () => Navigator.pop(ctx, true),
+                  child: const Text('신고 접수', style: TextStyle(color: Colors.redAccent, fontWeight: FontWeight.bold)),
+                ),
+              ],
+            );
+          },
+        );
+      },
+    );
+
+    if (confirmed == true) {
+      final finalReason = selectedReason == '기타'
+          ? (customReasonController.text.trim().isEmpty ? '기타 (사유 미작성)' : customReasonController.text.trim())
+          : selectedReason;
+
+      final user = FirebaseAuth.instance.currentUser;
+      final batch = FirebaseFirestore.instance.batch();
+
+      // 1. reports 컬렉션에 신고 접수 문서 추가
+      final reportDoc = FirebaseFirestore.instance.collection('reports').doc();
+      batch.set(reportDoc, {
+        'postId': post.id,
+        'postTitle': post.title,
+        'postAuthorName': post.authorName,
+        'reporterId': user?.uid ?? 'guest',
+        'reason': finalReason,
+        'createdAt': FieldValue.serverTimestamp(),
+      });
+
+      // 2. 해당 게시물의 reportCount 1 증가
+      final postDoc = FirebaseFirestore.instance.collection('posts').doc(post.id);
+      batch.update(postDoc, {'reportCount': FieldValue.increment(1)});
+
+      await batch.commit();
+
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('신고가 정상적으로 접수되었습니다.')),
+        );
+      }
+    }
+  }
+
+  // 댓글 및 대댓글 등록
   Future<void> _addComment() async {
     final text = _commentController.text.trim();
     if (text.isEmpty) return;
@@ -33,13 +164,66 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
       'authorName': user?.displayName ?? '테스터2',
       'content': text,
       'createdAt': FieldValue.serverTimestamp(),
+      'parentId': _replyToCommentId, // 일반 댓글은 null, 대댓글은 부모 댓글 doc.id
+      'isDeleted': false,             // 삭제 여부 플래그
     });
 
     final postRef = FirebaseFirestore.instance.collection('posts').doc(widget.postId);
     batch.update(postRef, {'commentCount': FieldValue.increment(1)});
 
     await batch.commit();
+
     _commentController.clear();
+    setState(() {
+      _replyToCommentId = null;
+      _replyToAuthorName = null;
+    });
+    _commentFocusNode.unfocus();
+  }
+
+  // 댓글 삭제 확인 팝업 및 소프트 삭제 처리
+  Future<void> _deleteComment(String commentId, String authorId) async {
+    final currentUser = FirebaseAuth.instance.currentUser;
+    final currentUserId = currentUser?.uid ?? 'guest';
+
+    // 추후 회원가입 및 관리자 권한 기능 연동을 위한 플래그
+    const bool isAdmin = false;
+    final bool canDelete = (authorId == currentUserId) || isAdmin;
+
+    if (!canDelete) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('댓글 작성자 또는 관리자만 삭제할 수 있습니다.')),
+      );
+      return;
+    }
+
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (_) => AlertDialog(
+        title: const Text('댓글 삭제', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+        content: const Text('댓글을 삭제하시겠습니까?'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('아니오', style: TextStyle(color: Colors.black54)),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('예', style: TextStyle(color: Colors.red)),
+          ),
+        ],
+      ),
+    );
+
+    if (confirmed == true) {
+      // 실제 문서를 지우지 않고 문구 보존을 위해 isDeleted만 true로 업데이트
+      await FirebaseFirestore.instance
+          .collection('posts')
+          .doc(widget.postId)
+          .collection('comments')
+          .doc(commentId)
+          .update({'isDeleted': true});
+    }
   }
 
   Future<void> _deletePost() async {
@@ -50,7 +234,10 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
         content: const Text('정말 삭제하시겠습니까?'),
         actions: [
           TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('취소')),
-          TextButton(onPressed: () => Navigator.pop(context, true), child: const Text('삭제', style: TextStyle(color: Colors.red))),
+          TextButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('삭제', style: TextStyle(color: Colors.red)),
+          ),
         ],
       ),
     );
@@ -62,6 +249,10 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final currentUser = FirebaseAuth.instance.currentUser;
+    final currentUserId = currentUser?.uid ?? 'guest';
+    const bool isAdmin = false;
+
     return StreamBuilder<DocumentSnapshot>(
       stream: FirebaseFirestore.instance.collection('posts').doc(widget.postId).snapshots(),
       builder: (context, snapshot) {
@@ -116,6 +307,8 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
                                 Navigator.push(context, MaterialPageRoute(builder: (_) => PostFormScreen(post: post)));
                               } else if (val == 'delete') {
                                 _deletePost();
+                              } else if (val == 'report') {
+                                _reportPost(post);
                               }
                             },
                             itemBuilder: (_) => const [
@@ -139,6 +332,18 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
                                     Icon(Icons.close, size: 18, color: Colors.black87),
                                     SizedBox(width: 8),
                                     Text('삭제', style: TextStyle(fontSize: 14)),
+                                  ],
+                                ),
+                              ),
+                              PopupMenuDivider(height: 1),
+                              PopupMenuItem(
+                                value: 'report',
+                                height: 38,
+                                child: Row(
+                                  children: [
+                                    Icon(Icons.report_problem_outlined, size: 18, color: Colors.redAccent),
+                                    SizedBox(width: 8),
+                                    Text('신고', style: TextStyle(fontSize: 14, color: Colors.redAccent)),
                                   ],
                                 ),
                               ),
@@ -172,7 +377,7 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
                     ),
                     const SizedBox(height: 16),
 
-                    // 본문 이미지 (이미지가 있으면 출력, 대안1에서는 null이면 숨김)
+                    // 본문 이미지
                     if (post.imageUrl != null)
                       ClipRRect(
                         borderRadius: BorderRadius.circular(12),
@@ -207,7 +412,7 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
                     Text('댓글 ${post.commentCount}', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
                     const SizedBox(height: 12),
 
-                    // 댓글 리스트
+                    // 댓글 및 대댓글 계층형 리스트
                     StreamBuilder<QuerySnapshot>(
                       stream: FirebaseFirestore.instance
                           .collection('posts')
@@ -216,44 +421,58 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
                           .orderBy('createdAt', descending: false)
                           .snapshots(),
                       builder: (context, commentSnap) {
-                        final comments = commentSnap.data?.docs ?? [];
-                        if (comments.isEmpty) {
+                        final rawDocs = commentSnap.data?.docs ?? [];
+                        if (rawDocs.isEmpty) {
                           return const Padding(
                             padding: EdgeInsets.symmetric(vertical: 24),
                             child: Center(child: Text('첫 댓글을 남겨보세요.', style: TextStyle(color: Color(0xFF8A9098)))),
                           );
                         }
+
+                        // 부모 댓글(parentId == null)과 자식 대댓글 분리
+                        final parentDocs = rawDocs.where((d) {
+                          final data = d.data() as Map<String, dynamic>;
+                          return data['parentId'] == null;
+                        }).toList();
+
                         return ListView.separated(
                           shrinkWrap: true,
                           physics: const NeverScrollableScrollPhysics(),
-                          itemCount: comments.length,
-                          separatorBuilder: (_, __) => const SizedBox(height: 14),
+                          itemCount: parentDocs.length,
+                          separatorBuilder: (_, __) => const SizedBox(height: 16),
                           itemBuilder: (context, idx) {
-                            final comment = Comment.fromFirestore(comments[idx]);
-                            return Row(
+                            final parentDoc = parentDocs[idx];
+                            final parentData = parentDoc.data() as Map<String, dynamic>;
+                            final parentId = parentDoc.id;
+
+                            // 해당 부모 댓글에 달린 대댓글 목록
+                            final replyDocs = rawDocs.where((d) {
+                              final data = d.data() as Map<String, dynamic>;
+                              return data['parentId'] == parentId;
+                            }).toList();
+
+                            return Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                CircleAvatar(
-                                  radius: 16,
-                                  backgroundColor: Colors.grey.shade200,
-                                  child: const Icon(Icons.person, color: Colors.grey, size: 18),
+                                // 1. 일반 댓글 렌더링
+                                _buildCommentRow(
+                                  commentId: parentId,
+                                  data: parentData,
+                                  isReply: false,
+                                  currentUserId: currentUserId,
+                                  isAdmin: isAdmin,
                                 ),
-                                const SizedBox(width: 10),
-                                Expanded(
-                                  child: Column(
-                                    crossAxisAlignment: CrossAxisAlignment.start,
-                                    children: [
-                                      Text(comment.authorName, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
-                                      const SizedBox(height: 2),
-                                      Text(comment.content, style: const TextStyle(fontSize: 13, color: Colors.black87)),
-                                      const SizedBox(height: 2),
-                                      Text(
-                                        '${comment.createdAt.year}.${comment.createdAt.month.toString().padLeft(2, '0')}.${comment.createdAt.day.toString().padLeft(2, '0')} ${comment.createdAt.hour.toString().padLeft(2, '0')}:${comment.createdAt.minute.toString().padLeft(2, '0')}',
-                                        style: const TextStyle(color: Color(0xFF8A9098), fontSize: 11),
-                                      ),
-                                    ],
+                                // 2. 대댓글 목록 렌더링
+                                if (replyDocs.isNotEmpty)
+                                  ...replyDocs.map(
+                                        (rDoc) => _buildCommentRow(
+                                      commentId: rDoc.id,
+                                      data: rDoc.data() as Map<String, dynamic>,
+                                      isReply: true,
+                                      currentUserId: currentUserId,
+                                      isAdmin: isAdmin,
+                                    ),
                                   ),
-                                ),
                               ],
                             );
                           },
@@ -264,7 +483,34 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
                 ),
               ),
 
-              // 4. 하단 라운드 댓글 입력 바
+              // 답글(대댓글) 작성 모드일 때 나타나는 상단 표시 바
+              if (_replyToCommentId != null)
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                  color: const Color(0xFFEFF3F8),
+                  child: Row(
+                    children: [
+                      const Icon(Icons.subdirectory_arrow_right, size: 16, color: Color(0xFF1E60E6)),
+                      const SizedBox(width: 6),
+                      Text(
+                        '${_replyToAuthorName ?? '사용자'} 님에게 답글 작성 중',
+                        style: const TextStyle(fontSize: 12, color: Color(0xFF1E60E6), fontWeight: FontWeight.bold),
+                      ),
+                      const Spacer(),
+                      GestureDetector(
+                        onTap: () {
+                          setState(() {
+                            _replyToCommentId = null;
+                            _replyToAuthorName = null;
+                          });
+                        },
+                        child: const Icon(Icons.close, size: 16, color: Colors.black54),
+                      ),
+                    ],
+                  ),
+                ),
+
+              // 하단 라운드 댓글/답글 입력 바
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
                 decoration: const BoxDecoration(
@@ -274,7 +520,6 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
                 child: SafeArea(
                   child: Row(
                     children: [
-                      // 위치/사진 핀 형태 아이콘
                       Container(
                         width: 32,
                         height: 32,
@@ -282,7 +527,6 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
                         child: const Icon(Icons.location_on, size: 18, color: Colors.white),
                       ),
                       const SizedBox(width: 10),
-                      // 라운드 텍스트 필드
                       Expanded(
                         child: Container(
                           padding: const EdgeInsets.symmetric(horizontal: 14),
@@ -292,19 +536,19 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
                           ),
                           child: TextField(
                             controller: _commentController,
+                            focusNode: _commentFocusNode,
                             style: const TextStyle(fontSize: 14),
-                            decoration: const InputDecoration(
-                              hintText: '댓글을 입력하세요.',
-                              hintStyle: TextStyle(color: Color(0xFF9EA3A8), fontSize: 13),
+                            decoration: InputDecoration(
+                              hintText: _replyToCommentId == null ? '댓글을 입력하세요.' : '답글을 입력하세요.',
+                              hintStyle: const TextStyle(color: Color(0xFF9EA3A8), fontSize: 13),
                               border: InputBorder.none,
                               isDense: true,
-                              contentPadding: EdgeInsets.symmetric(vertical: 10),
+                              contentPadding: const EdgeInsets.symmetric(vertical: 10),
                             ),
                           ),
                         ),
                       ),
                       const SizedBox(width: 8),
-                      // 전송 화살표
                       IconButton(
                         icon: const Icon(Icons.send_rounded, color: Color(0xFF1E60E6), size: 24),
                         onPressed: _addComment,
@@ -317,6 +561,120 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
           ),
         );
       },
+    );
+  }
+
+  // 개별 댓글 및 대댓글 아이템 위젯
+  Widget _buildCommentRow({
+    required String commentId,
+    required Map<String, dynamic> data,
+    required bool isReply,
+    required String currentUserId,
+    required bool isAdmin,
+  }) {
+    final String authorId = data['authorId'] ?? '';
+    final String authorName = data['authorName'] ?? '익명';
+    final String content = data['content'] ?? '';
+    final bool isDeleted = data['isDeleted'] ?? false;
+    final Timestamp? timestamp = data['createdAt'] as Timestamp?;
+    final DateTime createdAt = timestamp?.toDate() ?? DateTime.now();
+
+    // 권한 체크: 작성자 본인이거나 관리자인 경우 삭제 버튼 활성화
+    final bool canDelete = (authorId == currentUserId) || isAdmin;
+
+    return Padding(
+      // 대댓글인 경우 왼쪽 마진을 28px 주어 계층감 형성
+      padding: EdgeInsets.only(left: isReply ? 28.0 : 0.0, top: isReply ? 8.0 : 0.0),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (isReply) ...[
+            const Padding(
+              padding: EdgeInsets.only(top: 6, right: 6),
+              child: Icon(Icons.subdirectory_arrow_right, size: 16, color: Color(0xFF9EA3A8)),
+            ),
+          ],
+          CircleAvatar(
+            radius: isReply ? 14 : 16,
+            backgroundColor: isReply ? Colors.grey.shade100 : Colors.grey.shade200,
+            child: Icon(Icons.person, color: Colors.grey, size: isReply ? 16 : 18),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Text(
+                      authorName,
+                      style: TextStyle(
+                        fontWeight: FontWeight.bold,
+                        fontSize: isReply ? 12.5 : 13,
+                        color: isDeleted ? Colors.grey : Colors.black87,
+                      ),
+                    ),
+                    const Spacer(),
+                    // 삭제되지 않은 상태이고 삭제 권한이 있는 경우 노출
+                    if (!isDeleted && canDelete)
+                      GestureDetector(
+                        onTap: () => _deleteComment(commentId, authorId),
+                        child: const Padding(
+                          padding: EdgeInsets.symmetric(horizontal: 4),
+                          child: Icon(Icons.delete_outline, size: 16, color: Color(0xFF9EA3A8)),
+                        ),
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 2),
+
+                // 본문: 삭제 상태면 안내 문구 표시
+                if (isDeleted)
+                  const Text(
+                    '댓글이 삭제되었습니다.',
+                    style: TextStyle(fontSize: 13, color: Color(0xFF9EA3A8), fontStyle: FontStyle.italic),
+                  )
+                else
+                  Text(
+                    content,
+                    style: const TextStyle(fontSize: 13, color: Colors.black87),
+                  ),
+
+                const SizedBox(height: 4),
+                Row(
+                  children: [
+                    Text(
+                      '${createdAt.year}.${createdAt.month.toString().padLeft(2, '0')}.${createdAt.day.toString().padLeft(2, '0')} ${createdAt.hour.toString().padLeft(2, '0')}:${createdAt.minute.toString().padLeft(2, '0')}',
+                      style: const TextStyle(color: Color(0xFF8A9098), fontSize: 11),
+                    ),
+                    // 부모 댓글이고 삭제되지 않은 경우에만 '답글 달기' 버튼 표시
+                    if (!isReply && !isDeleted) ...[
+                      const SizedBox(width: 10),
+                      GestureDetector(
+                        onTap: () {
+                          setState(() {
+                            _replyToCommentId = commentId;
+                            _replyToAuthorName = authorName;
+                          });
+                          _commentFocusNode.requestFocus();
+                        },
+                        child: const Text(
+                          '답글',
+                          style: TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.bold,
+                            color: Color(0xFF1E60E6),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
     );
   }
 }
