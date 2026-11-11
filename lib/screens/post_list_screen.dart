@@ -3,7 +3,6 @@ import 'package:flutter/material.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 
 import '../models/post_model.dart';
-import '../services/auth_service.dart';
 
 import 'post_detail_screen.dart';
 import 'post_form_screen.dart';
@@ -20,71 +19,6 @@ class PostListScreen extends StatefulWidget {
 class _PostListScreenState extends State<PostListScreen> {
   String _selectedCategory = '전체';
   int _currentNavIndex = 0;
-
-  final AuthService _authService = AuthService();
-
-  bool _isLoggingOut = false;
-
-  // Firebase 로그아웃 처리
-  Future<void> _logout() async {
-    if (_isLoggingOut) return;
-
-    final shouldLogout = await showDialog<bool>(
-      context: context,
-      builder: (dialogContext) {
-        return AlertDialog(
-          title: const Text('로그아웃'),
-          content: const Text('정말 로그아웃하시겠습니까?'),
-          actions: [
-            TextButton(
-              onPressed: () {
-                Navigator.pop(dialogContext, false);
-              },
-              child: const Text('취소'),
-            ),
-            TextButton(
-              onPressed: () {
-                Navigator.pop(dialogContext, true);
-              },
-              child: const Text(
-                '로그아웃',
-                style: TextStyle(color: Colors.red),
-              ),
-            ),
-          ],
-        );
-      },
-    );
-
-    if (shouldLogout != true || !mounted) return;
-
-    setState(() {
-      _isLoggingOut = true;
-    });
-
-    try {
-      await _authService.signOut();
-
-      // main.dart의 AuthGate가 인증 상태 변경을 감지하여
-      // 로그인 화면으로 자동 전환한다.
-    } catch (error) {
-      if (!mounted) return;
-
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            _authService.getErrorMessage(error),
-          ),
-        ),
-      );
-    } finally {
-      if (mounted) {
-        setState(() {
-          _isLoggingOut = false;
-        });
-      }
-    }
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -106,7 +40,6 @@ class _PostListScreenState extends State<PostListScreen> {
       appBar: AppBar(
         backgroundColor: Colors.white,
         elevation: 0,
-
         leading: IconButton(
           icon: const Icon(
             Icons.arrow_back_ios_new,
@@ -115,7 +48,6 @@ class _PostListScreenState extends State<PostListScreen> {
           ),
           onPressed: () {},
         ),
-
         title: const Text(
           '테스트 게시판',
           style: TextStyle(
@@ -124,11 +56,9 @@ class _PostListScreenState extends State<PostListScreen> {
             fontSize: 17,
           ),
         ),
-
         centerTitle: true,
-
         actions: [
-          // 기존 알림 버튼
+          // 기존 알림 버튼 유지
           IconButton(
             icon: const Icon(
               Icons.notifications_none_outlined,
@@ -136,25 +66,6 @@ class _PostListScreenState extends State<PostListScreen> {
             ),
             onPressed: () {},
           ),
-
-          // 새로 추가한 로그아웃 버튼
-          IconButton(
-            tooltip: '로그아웃',
-            onPressed: _isLoggingOut ? null : _logout,
-            icon: _isLoggingOut
-                ? const SizedBox(
-              width: 20,
-              height: 20,
-              child: CircularProgressIndicator(
-                strokeWidth: 2,
-              ),
-            )
-                : const Icon(
-              Icons.logout,
-              color: Colors.black87,
-            ),
-          ),
-
           const SizedBox(width: 4),
         ],
       ),
@@ -213,8 +124,7 @@ class _PostListScreenState extends State<PostListScreen> {
             ),
             child: Row(
               children: ['전체', '인기', '공지'].map((cat) {
-                final isSelected =
-                    _selectedCategory == cat;
+                final isSelected = _selectedCategory == cat;
 
                 return Expanded(
                   child: Padding(
@@ -237,8 +147,7 @@ class _PostListScreenState extends State<PostListScreen> {
                           color: isSelected
                               ? const Color(0xFF1E60E6)
                               : const Color(0xFFF3F5F7),
-                          borderRadius:
-                          BorderRadius.circular(8),
+                          borderRadius: BorderRadius.circular(8),
                         ),
                         child: Text(
                           cat,
@@ -278,9 +187,7 @@ class _PostListScreenState extends State<PostListScreen> {
                   return const Center(
                     child: Text(
                       '게시글을 불러오지 못했습니다.',
-                      style: TextStyle(
-                        color: Colors.grey,
-                      ),
+                      style: TextStyle(color: Colors.grey),
                     ),
                   );
                 }
@@ -291,9 +198,7 @@ class _PostListScreenState extends State<PostListScreen> {
                   return const Center(
                     child: Text(
                       '게시글이 없습니다.',
-                      style: TextStyle(
-                        color: Colors.grey,
-                      ),
+                      style: TextStyle(color: Colors.grey),
                     ),
                   );
                 }
@@ -304,11 +209,10 @@ class _PostListScreenState extends State<PostListScreen> {
                     vertical: 8,
                   ),
                   itemCount: docs.length,
-                  separatorBuilder: (_, __) =>
+                  separatorBuilder: (_, _) =>
                   const SizedBox(height: 12),
                   itemBuilder: (context, index) {
-                    final post =
-                    Post.fromFirestore(docs[index]);
+                    final post = Post.fromFirestore(docs[index]);
 
                     return InkWell(
                       onTap: () => Navigator.push(
@@ -478,7 +382,6 @@ class _PostListScreenState extends State<PostListScreen> {
         ),
         child: BottomNavigationBar(
           currentIndex: _currentNavIndex,
-
           onTap: (index) {
             setState(() {
               _currentNavIndex = index;
@@ -509,23 +412,18 @@ class _PostListScreenState extends State<PostListScreen> {
               );
             }
           },
-
           type: BottomNavigationBarType.fixed,
           backgroundColor: Colors.white,
           selectedItemColor: const Color(0xFF1E60E6),
           unselectedItemColor: const Color(0xFF8A9098),
-
           selectedLabelStyle: const TextStyle(
             fontSize: 12,
             fontWeight: FontWeight.bold,
           ),
-
           unselectedLabelStyle: const TextStyle(
             fontSize: 12,
           ),
-
           elevation: 0,
-
           items: const [
             BottomNavigationBarItem(
               icon: Icon(Icons.home_filled),

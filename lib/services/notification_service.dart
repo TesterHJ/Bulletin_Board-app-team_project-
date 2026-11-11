@@ -1,201 +1,311 @@
+
+import 'dart:async';
 import 'dart:io';
+
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-// ─────────────────────────────────────────────────────────────
-// 백그라운드 메시지 핸들러 (최상위 함수 필수)
-// ─────────────────────────────────────────────────────────────
 @pragma('vm:entry-point')
-Future<void> firebaseMessagingBackgroundHandler(RemoteMessage message) async {
-  // 백그라운드에서는 FCM이 자동으로 알림을 표시함
-  // 필요한 추가 처리가 있으면 여기에 작성
+Future<void> firebaseMessagingBackgroundHandler(
+    RemoteMessage message,
+    ) async {
+  // 백그라운드 알림은 FCM에서 처리
 }
 
-// ─────────────────────────────────────────────────────────────
-// NotificationService
-// ─────────────────────────────────────────────────────────────
 class NotificationService {
   NotificationService._();
-  static final NotificationService instance = NotificationService._();
+
+  static final NotificationService instance =
+  NotificationService._();
 
   final FirebaseMessaging _fcm = FirebaseMessaging.instance;
-  final FlutterLocalNotificationsPlugin _localNotifications =
-      FlutterLocalNotificationsPlugin();
 
-  // Android 알림 채널
-  static const AndroidNotificationChannel _channel = AndroidNotificationChannel(
-    'comment_notifications', // 채널 ID
-    '댓글 알림',             // 채널 이름
+  final FlutterLocalNotificationsPlugin _localNotifications =
+  FlutterLocalNotificationsPlugin();
+
+  final FirebaseAuth _auth = FirebaseAuth.instance;
+  final FirebaseFirestore _firestore =
+      FirebaseFirestore.instance;
+
+  StreamSubscription<User?>? _authSubscription;
+  StreamSubscription<String>? _tokenSubscription;
+  StreamSubscription<RemoteMessage>? _messageSubscription;
+
+  bool _initialized = false;
+  bool _permissionGranted = false;
+
+  static const AndroidNotificationChannel _channel =
+  AndroidNotificationChannel(
+    'comment_notifications',
+    '댓글 알림',
     description: '내 게시물에 새 댓글이 달렸을 때 알림을 받습니다.',
     importance: Importance.high,
   );
 
-  // ── 초기화 ──────────────────────────────────────────────────
+  static const String _prefKey =
+      'comment_notification_enabled';
+
+  // 알림 서비스 초기화
   Future<void> initialize() async {
-    // 1. 백그라운드 핸들러 등록
-    FirebaseMessaging.onBackgroundMessage(firebaseMessagingBackgroundHandler);
+    if (_initialized) return;
+    _initialized = true;
 
-    // 2. 알림 권한 요청
-    final settings = await _fcm.requestPermission(
-      alert: true,
-      badge: true,
-      sound: true,
-    );
-    if (settings.authorizationStatus == AuthorizationStatus.denied) return;
-
-    // 3. Android 알림 채널 생성
-    await _localNotifications
-        .resolvePlatformSpecificImplementation<
-            AndroidFlutterLocalNotificationsPlugin>()
-        ?.createNotificationChannel(_channel);
-
-    // 4. flutter_local_notifications 초기화 (v18: named parameter)
-    const initSettings = InitializationSettings(
-      android: AndroidInitializationSettings('@mipmap/ic_launcher'),
-      iOS: DarwinInitializationSettings(),
-    );
-    await _localNotifications.initialize(
-      settings: initSettings,
+    FirebaseMessaging.onBackgroundMessage(
+      firebaseMessagingBackgroundHandler,
     );
 
-    // 5. 포그라운드 메시지 수신 → 로컬 알림 표시
-    FirebaseMessaging.onMessage.listen(_showLocalNotification);
+    // 로그인 상태 감지
+    _authSubscription = _auth.authStateChanges().listen(
+          (user) {
+        if (user != null && _permissionGranted) {
+          unawaited(_saveTokenSafely(user));
+        }
+      },
+      onError: (Object error) {
+        print('인증 상태 확인 오류: $error');
+      },
+    );
 
-    // 6. FCM 토큰을 Firestore 사용자 문서에 저장
-    await saveTokenToFirestore();
+    // FCM 토큰 갱신 감지
+    _tokenSubscription = _fcm.onTokenRefresh.listen(
+          (token) {
+        final user = _auth.currentUser;
 
-    // 7. 토큰 갱신 시 Firestore 업데이트
-    _fcm.onTokenRefresh.listen((newToken) async {
-      await _updateToken(newToken);
+        if (user != null && _permissionGranted) {
+          unawaited(_updateTokenSafely(user, token));
+        }
+      },
+      onError: (Object error) {
+        print('FCM 토큰 갱신 오류: $error');
+      },
+    );
+
+    try {
+      final settings = await _fcm.requestPermission(
+        alert: true,
+        badge: true,
+        sound: true,
+      );
+
+      _permissionGranted =
+          settings.authorizationStatus ==
+              AuthorizationStatus.authorized ||
+              settings.authorizationStatus ==
+                  AuthorizationStatus.provisional;
+
+      if (!_permissionGranted) {
+        print('알림 권한이 허용되지 않았습니다.');
+        return;
+      }
+
+      // Android 알림 채널 생성
+      await _localNotifications
+          .resolvePlatformSpecificImplementation<
+          AndroidFlutterLocalNotificationsPlugin>()
+          ?.createNotificationChannel(_channel);
+
+      // 로컬 알림 초기화
+      const initSettings = InitializationSettings(
+        android: AndroidInitializationSettings(
+          '@mipmap/ic_launcher',
+        ),
+        iOS: DarwinInitializationSettings(),
+      );
+
+      await _localNotifications.initialize(
+        settings: initSettings,
+      );
+
+      // 포그라운드 알림 수신
+      _messageSubscription =
+          FirebaseMessaging.onMessage.listen(
+            _showLocalNotification,
+          );
+
+      // 이미 로그인한 사용자 처리
+      final user = _auth.currentUser;
+
+      if (user != null) {
+        unawaited(_saveTokenSafely(user));
+      }
+
+      print('알림 서비스 초기화 완료');
+    } catch (error) {
+      print('알림 서비스 초기화 오류: $error');
+    }
+  }
+
+  // 알림 표시
+  void _showLocalNotification(RemoteMessage message) {
+    final notification = message.notification;
+
+    if (notification == null) return;
+
+    unawaited(
+      _localNotifications.show(
+        id: notification.hashCode,
+        title: notification.title,
+        body: notification.body,
+        notificationDetails: NotificationDetails(
+          android: AndroidNotificationDetails(
+            _channel.id,
+            _channel.name,
+            channelDescription: _channel.description,
+            importance: Importance.high,
+            priority: Priority.high,
+            icon: '@mipmap/ic_launcher',
+          ),
+          iOS: const DarwinNotificationDetails(),
+        ),
+      ).catchError((Object error) {
+        print('로컬 알림 표시 오류: $error');
+      }),
+    );
+  }
+
+  // 로그인한 사용자의 FCM 토큰 저장
+  Future<void> saveTokenToFirestore() async {
+    final user = _auth.currentUser;
+
+    if (user == null || !_permissionGranted) return;
+
+    await _saveTokenSafely(user);
+  }
+
+  Future<void> _saveTokenSafely(User user) async {
+    try {
+      String? token;
+
+      if (Platform.isIOS) {
+        final apnsToken = await _fcm.getAPNSToken();
+
+        if (apnsToken == null) return;
+      }
+
+      token = await _fcm.getToken();
+
+      if (token == null) return;
+
+      await _updateTokenSafely(user, token);
+    } catch (error) {
+      print('FCM 토큰 조회 오류: $error');
+    }
+  }
+
+  Future<void> _updateTokenSafely(
+      User user,
+      String token,
+      ) async {
+    try {
+      // 로그인 도중 계정이 바뀐 경우 저장하지 않음
+      if (_auth.currentUser?.uid != user.uid) return;
+
+      await _firestore
+          .collection('users')
+          .doc(user.uid)
+          .update({
+        'fcmToken': token,
+      });
+
+      print('FCM 토큰 저장 완료');
+    } on FirebaseException catch (error) {
+      print('FCM 토큰 Firestore 저장 실패: ${error.code}');
+    } catch (error) {
+      print('FCM 토큰 저장 오류: $error');
+    }
+  }
+
+  // 알림 설정 On/Off
+  Future<void> setCommentNotificationEnabled(
+      bool enabled,
+      ) async {
+    final prefs = await SharedPreferences.getInstance();
+
+    await prefs.setBool(_prefKey, enabled);
+
+    final user = _auth.currentUser;
+
+    if (user == null) return;
+
+    await _firestore
+        .collection('users')
+        .doc(user.uid)
+        .update({
+      'commentNotification': enabled,
     });
   }
 
-  // ── 로컬 알림 표시 (포그라운드) ─────────────────────────────
-  void _showLocalNotification(RemoteMessage message) {
-    final notification = message.notification;
-    if (notification == null) return;
-
-    // v18: show()의 모든 파라미터가 named parameter로 변경됨
-    _localNotifications.show(
-      id: notification.hashCode,
-      title: notification.title,
-      body: notification.body,
-      notificationDetails: NotificationDetails(
-        android: AndroidNotificationDetails(
-          _channel.id,
-          _channel.name,
-          channelDescription: _channel.description,
-          importance: Importance.high,
-          priority: Priority.high,
-          icon: '@mipmap/ic_launcher',
-        ),
-        iOS: const DarwinNotificationDetails(),
-      ),
-    );
-  }
-
-  // ── FCM 토큰 Firestore 저장 ──────────────────────────────────
-  Future<void> saveTokenToFirestore() async {
-    final user = FirebaseAuth.instance.currentUser;
-    if (user == null) return;
-
-    String? token;
-    if (Platform.isIOS) {
-      // iOS는 APNs 토큰이 준비된 후 FCM 토큰을 가져옴
-      token = await _fcm.getAPNSToken() != null ? await _fcm.getToken() : null;
-    } else {
-      token = await _fcm.getToken();
-    }
-    if (token == null) return;
-
-    await FirebaseFirestore.instance
-        .collection('users')
-        .doc(user.uid)
-        .set({'fcmToken': token}, SetOptions(merge: true));
-  }
-
-  Future<void> _updateToken(String token) async {
-    final user = FirebaseAuth.instance.currentUser;
-    if (user == null) return;
-    await FirebaseFirestore.instance
-        .collection('users')
-        .doc(user.uid)
-        .update({'fcmToken': token});
-  }
-
-  // ── 알림 설정 On/Off ─────────────────────────────────────────
-  static const _prefKey = 'comment_notification_enabled';
-
-  /// [enabled] true → 알림 활성화, false → 알림 비활성화
-  /// SharedPreferences(로컬)에 즉시 저장하고,
-  /// 로그인된 사용자가 있으면 Firestore에도 동기화
-  Future<void> setCommentNotificationEnabled(bool enabled) async {
-    // 1. 로컬에 즉시 저장 (로그인 여부 무관)
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setBool(_prefKey, enabled);
-
-    // 2. 로그인 상태면 Firestore에도 동기화 (서버 알림 필터용)
-    final user = FirebaseAuth.instance.currentUser;
-    if (user != null) {
-      await FirebaseFirestore.instance
-          .collection('users')
-          .doc(user.uid)
-          .set({'commentNotification': enabled}, SetOptions(merge: true));
-    }
-  }
-
-  /// 현재 알림 설정 여부를 SharedPreferences(로컬)에서 읽어옴
-  /// → 화면을 나갔다 와도 설정이 유지됨
+  // 현재 알림 설정 조회
   Future<bool> getCommentNotificationEnabled() async {
     final prefs = await SharedPreferences.getInstance();
-    // 저장된 값이 없으면 기본값 true (알림 켜진 상태)
+
     return prefs.getBool(_prefKey) ?? true;
   }
 
-  // ── 댓글 알림 전송 (Firestore 경유 Cloud Functions 트리거용) ──
-  /// 댓글 등록 시 호출. Firestore에 알림 요청 문서를 쓰면
-  /// Cloud Functions 가 FCM을 통해 푸시를 보냄.
-  /// (서버 없이 직접 FCM HTTP v1 API를 클라이언트에서 호출하는 것은
-  ///  보안상 권장되지 않으므로 Firestore 트리거 방식을 사용)
+  // 댓글 알림 요청
   Future<void> requestCommentNotification({
     required String postAuthorId,
     required String postTitle,
     required String commenterName,
     required String postId,
   }) async {
-    final currentUser = FirebaseAuth.instance.currentUser;
-    // 본인 게시물에 본인이 댓글 달 때는 알림 전송 안 함
-    if (currentUser?.uid == postAuthorId) return;
+    final currentUser = _auth.currentUser;
 
-    // 게시물 작성자의 알림 설정 & FCM 토큰 조회
-    final authorDoc = await FirebaseFirestore.instance
+    if (currentUser == null) return;
+
+    // 본인 게시물에는 알림 전송하지 않음
+    if (currentUser.uid == postAuthorId) return;
+
+    // 게시물 작성자의 알림 설정 확인
+    final authorDoc = await _firestore
         .collection('users')
         .doc(postAuthorId)
         .get();
+
     if (!authorDoc.exists) return;
 
-    final authorData = authorDoc.data() as Map<String, dynamic>;
-    final notificationEnabled = authorData['commentNotification'] ?? true;
+    final authorData = authorDoc.data();
+
+    if (authorData == null) return;
+
+    final notificationEnabled =
+        authorData['commentNotification'] ?? true;
+
     final fcmToken = authorData['fcmToken'] as String?;
 
-    if (!notificationEnabled || fcmToken == null) return;
+    if (notificationEnabled != true || fcmToken == null) {
+      return;
+    }
 
-    // Firestore notifications 컬렉션에 알림 요청 문서 저장
-    // → Cloud Functions의 onCreate 트리거가 이 문서를 감지해 FCM 전송
-    await FirebaseFirestore.instance.collection('notifications').add({
+    // Cloud Functions 트리거용 알림 요청
+    await _firestore.collection('notifications').add({
       'type': 'comment',
       'recipientId': postAuthorId,
       'recipientToken': fcmToken,
       'postId': postId,
       'postTitle': postTitle,
       'commenterName': commenterName,
-      'title': '새 댓글이 달렸어요 💬',
-      'body': '$commenterName님이 "$postTitle" 게시물에 댓글을 남겼습니다.',
+      'title': '새 댓글이 달렸어요',
+      'body':
+      '$commenterName님이 "$postTitle" 게시물에 댓글을 남겼습니다.',
       'createdAt': FieldValue.serverTimestamp(),
       'sent': false,
     });
+  }
+
+  // 앱 종료 시 구독 해제용
+  Future<void> dispose() async {
+    await _authSubscription?.cancel();
+    await _tokenSubscription?.cancel();
+    await _messageSubscription?.cancel();
+
+    _authSubscription = null;
+    _tokenSubscription = null;
+    _messageSubscription = null;
+
+    _initialized = false;
   }
 }
