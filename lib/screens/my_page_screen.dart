@@ -1,13 +1,59 @@
 import 'package:flutter/material.dart';
 import 'admin_dashboard_screen.dart'; // 관리자 대시보드 화면 임포트
+import '../services/notification_service.dart';
 
-class MyPageScreen extends StatelessWidget {
+class MyPageScreen extends StatefulWidget {
   const MyPageScreen({super.key});
 
   @override
+  State<MyPageScreen> createState() => _MyPageScreenState();
+}
+
+class _MyPageScreenState extends State<MyPageScreen> {
+  // TODO: 로그인 및 Role 도입 시 유저 문서의 role == 'admin' 조건으로 교체
+  static const bool isAdmin = true;
+
+  bool _commentNotificationEnabled = true;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadNotificationSetting();
+  }
+
+  Future<void> _loadNotificationSetting() async {
+    try {
+      final enabled =
+          await NotificationService.instance.getCommentNotificationEnabled();
+      if (mounted) {
+        setState(() {
+          _commentNotificationEnabled = enabled;
+        });
+      }
+    } catch (e) {
+      debugPrint('알림 설정 로드 실패: $e');
+    }
+  }
+
+  Future<void> _toggleNotification(bool value) async {
+    setState(() => _commentNotificationEnabled = value);
+    try {
+      await NotificationService.instance.setCommentNotificationEnabled(value);
+    } catch (e) {
+      debugPrint('알림 설정 저장 실패: $e');
+    }
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(value ? '댓글 알림이 활성화되었습니다.' : '댓글 알림이 비활성화되었습니다.'),
+          duration: const Duration(seconds: 2),
+        ),
+      );
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
-    // TODO: 로그인 및 Role 도입 시 유저 문서의 role == 'admin' 조건으로 교체
-    const bool isAdmin = true;
 
     return Scaffold(
       backgroundColor: Colors.white,
@@ -109,6 +155,11 @@ class MyPageScreen extends StatelessWidget {
               onTap: () {},
             ),
 
+            // ── 알림 설정 ──────────────────────────────────────
+            _buildDivider(),
+            _buildNotificationToggle(),
+            // ──────────────────────────────────────────────────
+
             // 관리자 전용 메뉴 (계정 설정 아래 배치, isAdmin == true일 때만 노출)
             if (isAdmin) ...[
               _buildDivider(),
@@ -186,6 +237,43 @@ class MyPageScreen extends StatelessWidget {
     return const Padding(
       padding: EdgeInsets.symmetric(horizontal: 20),
       child: Divider(color: Color(0xFFECEFF1), height: 1),
+    );
+  }
+
+  // 알림 토글 항목
+  Widget _buildNotificationToggle() {
+    return ListTile(
+      contentPadding: const EdgeInsets.symmetric(horizontal: 24, vertical: 2),
+      leading: Icon(
+        _commentNotificationEnabled
+            ? Icons.notifications_active_outlined
+            : Icons.notifications_off_outlined,
+        color: _commentNotificationEnabled
+            ? const Color(0xFF1E60E6)
+            : const Color(0xFF4A4E54),
+        size: 22,
+      ),
+      title: const Text(
+        '댓글 알림',
+        style: TextStyle(
+          color: Colors.black87,
+          fontSize: 15,
+          fontWeight: FontWeight.w500,
+        ),
+      ),
+      subtitle: Text(
+        _commentNotificationEnabled
+            ? '내 게시물에 댓글이 달리면 알림을 받습니다.'
+            : '댓글 알림이 꺼져 있습니다.',
+        style: const TextStyle(fontSize: 12, color: Color(0xFF8A9098)),
+      ),
+      trailing: Switch(
+        value: _commentNotificationEnabled,
+        onChanged: _toggleNotification,
+        activeTrackColor: const Color(0xFF1E60E6),
+        activeThumbColor: const Color(0xFFFFFFFF),
+      ),
+      onTap: () => _toggleNotification(!_commentNotificationEnabled),
     );
   }
 }
