@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import '../models/post_model.dart';
+import '../services/notification_service.dart';
 import 'post_form_screen.dart';
 
 class PostDetailScreen extends StatefulWidget {
@@ -171,7 +172,27 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
     final postRef = FirebaseFirestore.instance.collection('posts').doc(widget.postId);
     batch.update(postRef, {'commentCount': FieldValue.increment(1)});
 
+    // 게시글 작성자 정보를 함께 가져옴 (알림 전송용)
+    final postSnap = await postRef.get();
+
     await batch.commit();
+
+    // ── FCM 알림 요청 ──────────────────────────────────────────
+    if (postSnap.exists) {
+      final postData = postSnap.data() as Map<String, dynamic>;
+      final postAuthorId = postData['authorId'] as String? ?? '';
+      final postTitle = postData['title'] as String? ?? '게시글';
+      final commenterName = user?.displayName ?? '테스터2';
+
+      // 알림 요청 (본인 게시물 본인 댓글은 내부에서 필터링)
+      await NotificationService.instance.requestCommentNotification(
+        postAuthorId: postAuthorId,
+        postTitle: postTitle,
+        commenterName: commenterName,
+        postId: widget.postId,
+      );
+    }
+    // ──────────────────────────────────────────────────────────
 
     _commentController.clear();
     setState(() {
