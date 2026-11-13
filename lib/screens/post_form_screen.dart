@@ -17,12 +17,48 @@ class _PostFormScreenState extends State<PostFormScreen> {
   final _contentController = TextEditingController();
   bool _isSaving = false;
 
+  bool _isAdmin = false;
+  bool _isLoadingAdmin = true;
+  bool _isNotice = false; // 공지사항 여부 체크박스
+
   @override
   void initState() {
     super.initState();
     if (widget.post != null) {
       _titleController.text = widget.post!.title;
       _contentController.text = widget.post!.content;
+      _isNotice = widget.post!.category == '공지';
+    }
+    _checkAdminStatus();
+  }
+
+  Future<void> _checkAdminStatus() async {
+    final user = FirebaseAuth.instance.currentUser;
+    if (user != null) {
+      final email = user.email ?? '';
+      bool isAdmin = email == 'admin@test.com';
+
+      try {
+        final doc = await FirebaseFirestore.instance.collection('users').doc(user.uid).get();
+        if (doc.exists && doc.data() != null) {
+          final data = doc.data()!;
+          if (data['isAdmin'] == true || data['role'] == 'admin') {
+            isAdmin = true;
+          }
+        }
+      } catch (e) {
+        debugPrint('관리자 권한 확인 실패: $e');
+      }
+
+      if (!mounted) return;
+      setState(() {
+        _isAdmin = isAdmin;
+        _isLoadingAdmin = false;
+      });
+    } else {
+      setState(() {
+        _isLoadingAdmin = false;
+      });
     }
   }
 
@@ -45,6 +81,7 @@ class _PostFormScreenState extends State<PostFormScreen> {
 
     setState(() => _isSaving = true);
     final user = FirebaseAuth.instance.currentUser;
+    final String category = (_isAdmin && _isNotice) ? '공지' : '전체';
 
     try {
       if (widget.post == null) {
@@ -58,7 +95,7 @@ class _PostFormScreenState extends State<PostFormScreen> {
           'likeCount': 0,
           'commentCount': 0,
           'reportCount': 0, // 신고 카운트 기본값
-          'category': '전체',
+          'category': category, // 관리자인 경우 체크박스에 따라 '공지' 또는 '전체'
           'imageUrl': null,
         });
 
@@ -76,6 +113,7 @@ class _PostFormScreenState extends State<PostFormScreen> {
         await FirebaseFirestore.instance.collection('posts').doc(widget.post!.id).update({
           'title': title,
           'content': content,
+          'category': category,
         });
 
         if (!mounted) return;
@@ -102,7 +140,40 @@ class _PostFormScreenState extends State<PostFormScreen> {
       body: Padding(
         padding: const EdgeInsets.all(16.0),
         child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
+            // 관리자 권한인 경우에만 '공지사항으로 등록' 체크박스 표시
+            if (!_isLoadingAdmin && _isAdmin) ...[
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 2),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFE8F1FD).withOpacity(0.5),
+                  borderRadius: BorderRadius.circular(8),
+                  border: Border.all(color: const Color(0xFFD0E1FD)),
+                ),
+                child: CheckboxListTile(
+                  title: const Text(
+                    '공지사항으로 등록',
+                    style: TextStyle(
+                      fontWeight: FontWeight.bold,
+                      fontSize: 14,
+                      color: Color(0xFF1E60E6),
+                    ),
+                  ),
+                  value: _isNotice,
+                  onChanged: (val) {
+                    setState(() {
+                      _isNotice = val ?? false;
+                    });
+                  },
+                  controlAffinity: ListTileControlAffinity.leading,
+                  contentPadding: EdgeInsets.zero,
+                  dense: true,
+                ),
+              ),
+              const SizedBox(height: 16),
+            ],
+
             TextField(
               controller: _titleController,
               decoration: const InputDecoration(hintText: '제목을 입력하세요', border: OutlineInputBorder()),

@@ -272,7 +272,8 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
   Widget build(BuildContext context) {
     final currentUser = FirebaseAuth.instance.currentUser;
     final currentUserId = currentUser?.uid ?? 'guest';
-    const bool isAdmin = false;
+    final email = currentUser?.email ?? '';
+    final bool isAdmin = email == 'admin@test.com';
 
     return StreamBuilder<DocumentSnapshot>(
       stream: FirebaseFirestore.instance.collection('posts').doc(widget.postId).snapshots(),
@@ -324,51 +325,85 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
                               child: const Icon(Icons.more_vert, size: 18, color: Colors.black54),
                             ),
                             onSelected: (val) {
+                              final canEdit = (post.authorId == currentUserId);
+                              final canDelete = (post.authorId == currentUserId) || isAdmin;
+
                               if (val == 'edit') {
+                                if (!canEdit) {
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    const SnackBar(content: Text('작성자만 수정할 수 있습니다.')),
+                                  );
+                                  return;
+                                }
                                 Navigator.push(context, MaterialPageRoute(builder: (_) => PostFormScreen(post: post)));
                               } else if (val == 'delete') {
+                                if (!canDelete) {
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    const SnackBar(content: Text('작성자 또는 관리자만 삭제할 수 있습니다.')),
+                                  );
+                                  return;
+                                }
                                 _deletePost();
                               } else if (val == 'report') {
                                 _reportPost(post);
                               }
                             },
-                            itemBuilder: (_) => const [
-                              PopupMenuItem(
-                                value: 'edit',
-                                height: 38,
-                                child: Row(
-                                  children: [
-                                    Icon(Icons.edit_note, size: 18, color: Colors.black87),
-                                    SizedBox(width: 8),
-                                    Text('수정', style: TextStyle(fontSize: 14)),
-                                  ],
+                            itemBuilder: (_) {
+                              final canEdit = (post.authorId == currentUserId);
+                              final canDelete = (post.authorId == currentUserId) || isAdmin;
+
+                              final items = <PopupMenuEntry<String>>[];
+
+                              if (canEdit) {
+                                items.add(
+                                  const PopupMenuItem(
+                                    value: 'edit',
+                                    height: 38,
+                                    child: Row(
+                                      children: [
+                                        Icon(Icons.edit_note, size: 18, color: Colors.black87),
+                                        SizedBox(width: 8),
+                                        Text('수정', style: TextStyle(fontSize: 14)),
+                                      ],
+                                    ),
+                                  ),
+                                );
+                                items.add(const PopupMenuItem(height: 1, child: PopupMenuDivider(height: 1)));
+                              }
+
+                              if (canDelete) {
+                                items.add(
+                                  const PopupMenuItem(
+                                    value: 'delete',
+                                    height: 38,
+                                    child: Row(
+                                      children: [
+                                        Icon(Icons.close, size: 18, color: Colors.redAccent),
+                                        SizedBox(width: 8),
+                                        Text('삭제', style: TextStyle(fontSize: 14, color: Colors.redAccent)),
+                                      ],
+                                    ),
+                                  ),
+                                );
+                                items.add(const PopupMenuItem(height: 1, child: PopupMenuDivider(height: 1)));
+                              }
+
+                              items.add(
+                                const PopupMenuItem(
+                                  value: 'report',
+                                  height: 38,
+                                  child: Row(
+                                    children: [
+                                      Icon(Icons.report_problem_outlined, size: 18, color: Colors.black87),
+                                      SizedBox(width: 8),
+                                      Text('신고', style: TextStyle(fontSize: 14)),
+                                    ],
+                                  ),
                                 ),
-                              ),
-                              PopupMenuDivider(height: 1),
-                              PopupMenuItem(
-                                value: 'delete',
-                                height: 38,
-                                child: Row(
-                                  children: [
-                                    Icon(Icons.close, size: 18, color: Colors.black87),
-                                    SizedBox(width: 8),
-                                    Text('삭제', style: TextStyle(fontSize: 14)),
-                                  ],
-                                ),
-                              ),
-                              PopupMenuDivider(height: 1),
-                              PopupMenuItem(
-                                value: 'report',
-                                height: 38,
-                                child: Row(
-                                  children: [
-                                    Icon(Icons.report_problem_outlined, size: 18, color: Colors.redAccent),
-                                    SizedBox(width: 8),
-                                    Text('신고', style: TextStyle(fontSize: 14, color: Colors.redAccent)),
-                                  ],
-                                ),
-                              ),
-                            ],
+                              );
+
+                              return items;
+                            },
                           ),
                         ),
                       ],

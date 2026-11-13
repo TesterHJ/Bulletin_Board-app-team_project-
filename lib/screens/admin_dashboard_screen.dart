@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'admin_report_list_screen.dart';
-import 'admin_post_manage_screen.dart'; // 방금 생성한 화면 임포트
+import 'admin_post_manage_screen.dart';
+import 'admin_user_manage_screen.dart';
 
 class AdminDashboardScreen extends StatelessWidget {
   const AdminDashboardScreen({super.key});
@@ -84,19 +85,18 @@ class AdminDashboardScreen extends StatelessWidget {
                 ),
                 _buildDivider(),
 
-                // 3. 사용자 계정 관리 (추후 개발 예정)
+                // 3. 사용자 계정 관리 (구현 완료)
                 _buildAdminTile(
                   icon: Icons.manage_accounts_outlined,
-                  iconColor: Colors.grey.shade700,
-                  iconBgColor: Colors.grey.shade100,
+                  iconColor: const Color(0xFF1E60E6),
+                  iconBgColor: const Color(0xFFE8F1FD),
                   title: '사용자 계정 관리',
-                  subtitle: '회원 권한 및 제재 관리',
-                  badgeText: '예정',
+                  subtitle: '회원 목록 조회, 권한 변경 및 계정 관리',
                   onTap: () {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(
-                        content: Text('사용자 계정 관리 기능은 준비 중입니다.'),
-                        duration: Duration(seconds: 2),
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => const AdminUserManageScreen(),
                       ),
                     );
                   },

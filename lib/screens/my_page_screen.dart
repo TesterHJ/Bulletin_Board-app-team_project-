@@ -1,9 +1,11 @@
-
 import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
 
 import 'admin_dashboard_screen.dart';
-import '../services/notification_service.dart';
+import 'account_settings_screen.dart';
+import 'my_posts_screen.dart';
+import 'my_comments_screen.dart';
 
 class MyPageScreen extends StatefulWidget {
   const MyPageScreen({super.key});
@@ -13,69 +15,70 @@ class MyPageScreen extends StatefulWidget {
 }
 
 class _MyPageScreenState extends State<MyPageScreen> {
-  // TODO: 실제 사용자 role 기반 관리자 권한으로 변경
-  // 기존 팀원 설정 유지
-  static const bool isAdmin = true;
+  // 실제 로그인한 사용자 정보 기반으로 동적 표시
+  String _nickname = '로딩 중...';
+  String _email = '';
+  bool _isAdmin = false;
 
-  bool _commentNotificationEnabled = true;
   bool _isLoggingOut = false;
 
   @override
   void initState() {
     super.initState();
-    _loadNotificationSetting();
+    _loadUserInfo();
   }
 
-  Future<void> _loadNotificationSetting() async {
-    try {
-      final enabled = await NotificationService.instance
-          .getCommentNotificationEnabled();
+  Future<void> _loadUserInfo() async {
+    final user = FirebaseAuth.instance.currentUser;
+    if (user != null) {
+      final email = user.email ?? '';
+      String nickname = user.displayName ?? '사용자';
+      bool isAdmin = email == 'admin@test.com';
+
+      try {
+        final doc = await FirebaseFirestore.instance
+            .collection('users')
+            .doc(user.uid)
+            .get();
+        if (doc.exists && doc.data() != null) {
+          final data = doc.data()!;
+          if (data['nickname'] != null) {
+            nickname = data['nickname'];
+          }
+          if (data['isAdmin'] == true || data['role'] == 'admin') {
+            isAdmin = true;
+          }
+        }
+      } catch (e) {
+        debugPrint('사용자 정보 로드 실패: $e');
+      }
 
       if (!mounted) return;
 
       setState(() {
-        _commentNotificationEnabled = enabled;
+        _nickname = nickname;
+        _email = email;
+        _isAdmin = isAdmin;
       });
-    } catch (e) {
-      debugPrint('알림 설정 로드 실패: $e');
     }
   }
 
-  Future<void> _toggleNotification(bool value) async {
-    setState(() {
-      _commentNotificationEnabled = value;
-    });
-
+  Future<int> _fetchMyCommentCount() async {
+    final user = FirebaseAuth.instance.currentUser;
+    if (user == null) return 0;
     try {
-      await NotificationService.instance
-          .setCommentNotificationEnabled(value);
-
-      if (!mounted) return;
-
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            value
-                ? '댓글 알림이 활성화되었습니다.'
-                : '댓글 알림이 비활성화되었습니다.',
-          ),
-          duration: const Duration(seconds: 2),
-        ),
-      );
+      final postsSnap = await FirebaseFirestore.instance.collection('posts').get();
+      int count = 0;
+      for (var postDoc in postsSnap.docs) {
+        final commentsSnap = await postDoc.reference
+            .collection('comments')
+            .where('authorId', isEqualTo: user.uid)
+            .get();
+        count += commentsSnap.docs.length;
+      }
+      return count;
     } catch (e) {
-      debugPrint('알림 설정 저장 실패: $e');
-
-      if (!mounted) return;
-
-      setState(() {
-        _commentNotificationEnabled = !value;
-      });
-
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('알림 설정 저장에 실패했습니다.'),
-        ),
-      );
+      return 0;
     }
   }
 
@@ -117,13 +120,10 @@ class _MyPageScreenState extends State<MyPageScreen> {
     });
 
     try {
-      // Firebase 인증 로그아웃
       await FirebaseAuth.instance.signOut();
 
       if (!mounted) return;
 
-      // 마이페이지에서 게시판으로 돌아간 후,
-      // 최상위 AuthGate가 로그인 화면으로 전환하도록 처리
       Navigator.of(context).popUntil(
             (route) => route.isFirst,
       );
@@ -185,15 +185,15 @@ class _MyPageScreenState extends State<MyPageScreen> {
                   Row(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
-                      const Text(
-                        '테스터3',
-                        style: TextStyle(
+                      Text(
+                        _nickname,
+                        style: const TextStyle(
                           fontSize: 18,
                           fontWeight: FontWeight.bold,
                           color: Colors.black87,
                         ),
                       ),
-                      if (isAdmin) ...[
+                      if (_isAdmin) ...[
                         const SizedBox(width: 6),
                         Container(
                           padding: const EdgeInsets.symmetric(
@@ -217,9 +217,9 @@ class _MyPageScreenState extends State<MyPageScreen> {
                     ],
                   ),
                   const SizedBox(height: 4),
-                  const Text(
-                    'tester3@a.ut.ac.kr',
-                    style: TextStyle(
+                  Text(
+                    _email,
+                    style: const TextStyle(
                       fontSize: 13,
                       color: Color(0xFF8A9098),
                     ),
@@ -236,20 +236,49 @@ class _MyPageScreenState extends State<MyPageScreen> {
             const SizedBox(height: 8),
 
             // 내가 쓴 글
-            _buildMenuItem(
-              icon: Icons.article_outlined,
-              title: '내가 쓴 글',
-              trailingText: '??개',
-              onTap: () {},
+            StreamBuilder<QuerySnapshot>(
+              stream: FirebaseFirestore.instance
+                  .collection('posts')
+                  .where('authorId', isEqualTo: FirebaseAuth.instance.currentUser?.uid ?? '')
+                  .snapshots(),
+              builder: (context, snapshot) {
+                final count = snapshot.data?.docs.length ?? 0;
+                return _buildMenuItem(
+                  icon: Icons.article_outlined,
+                  title: '내가 쓴 글',
+                  trailingText: '${count}개',
+                  onTap: () {
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => const MyPostsScreen(),
+                      ),
+                    );
+                  },
+                );
+              },
             ),
             _buildDivider(),
 
             // 내가 쓴 댓글
-            _buildMenuItem(
-              icon: Icons.chat_bubble_outline,
-              title: '내가 쓴 댓글',
-              trailingText: '??개',
-              onTap: () {},
+            FutureBuilder<int>(
+              future: _fetchMyCommentCount(),
+              builder: (context, snapshot) {
+                final count = snapshot.data ?? 0;
+                return _buildMenuItem(
+                  icon: Icons.chat_bubble_outline,
+                  title: '내가 쓴 댓글',
+                  trailingText: '${count}개',
+                  onTap: () {
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => const MyCommentsScreen(),
+                      ),
+                    );
+                  },
+                );
+              },
             ),
             _buildDivider(),
 
@@ -257,15 +286,18 @@ class _MyPageScreenState extends State<MyPageScreen> {
             _buildMenuItem(
               icon: Icons.settings_outlined,
               title: '계정 설정',
-              onTap: () {},
+              onTap: () {
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) => const AccountSettingsScreen(),
+                  ),
+                );
+              },
             ),
 
-            // 댓글 알림 설정
-            _buildDivider(),
-            _buildNotificationToggle(),
-
             // 관리자 기능
-            if (isAdmin) ...[
+            if (_isAdmin) ...[
               _buildDivider(),
               _buildMenuItem(
                 icon: Icons.admin_panel_settings_outlined,
@@ -363,50 +395,6 @@ class _MyPageScreenState extends State<MyPageScreen> {
         color: Color(0xFFECEFF1),
         height: 1,
       ),
-    );
-  }
-
-  Widget _buildNotificationToggle() {
-    return ListTile(
-      contentPadding: const EdgeInsets.symmetric(
-        horizontal: 24,
-        vertical: 2,
-      ),
-      leading: Icon(
-        _commentNotificationEnabled
-            ? Icons.notifications_active_outlined
-            : Icons.notifications_off_outlined,
-        color: _commentNotificationEnabled
-            ? const Color(0xFF1E60E6)
-            : const Color(0xFF4A4E54),
-        size: 22,
-      ),
-      title: const Text(
-        '댓글 알림',
-        style: TextStyle(
-          color: Colors.black87,
-          fontSize: 15,
-          fontWeight: FontWeight.w500,
-        ),
-      ),
-      subtitle: Text(
-        _commentNotificationEnabled
-            ? '내 게시물에 댓글이 달리면 알림을 받습니다.'
-            : '댓글 알림이 꺼져 있습니다.',
-        style: const TextStyle(
-          fontSize: 12,
-          color: Color(0xFF8A9098),
-        ),
-      ),
-      trailing: Switch(
-        value: _commentNotificationEnabled,
-        onChanged: _toggleNotification,
-        activeTrackColor: const Color(0xFF1E60E6),
-        activeThumbColor: const Color(0xFFFFFFFF),
-      ),
-      onTap: () {
-        _toggleNotification(!_commentNotificationEnabled);
-      },
     );
   }
 }
