@@ -147,7 +147,7 @@ class _PostFormScreenState extends State<PostFormScreen> {
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 2),
                 decoration: BoxDecoration(
-                  color: const Color(0xFFE8F1FD).withOpacity(0.5),
+                  color: const Color(0xFFE8F1FD).withValues(alpha: 0.5),
                   borderRadius: BorderRadius.circular(8),
                   border: Border.all(color: const Color(0xFFD0E1FD)),
                 ),

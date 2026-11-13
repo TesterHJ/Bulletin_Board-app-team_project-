@@ -75,7 +75,7 @@ class HomeScreen extends StatelessWidget {
                     height: 220,
                     alignment: Alignment.center,
                     decoration: BoxDecoration(
-                      color: const Color(0xFFE8F1FD).withOpacity(0.3),
+                      color: const Color(0xFFE8F1FD).withValues(alpha: 0.3),
                       borderRadius: BorderRadius.circular(12),
                       border: Border.all(color: const Color(0xFFD0E1FD)),
                     ),
@@ -89,7 +89,7 @@ class HomeScreen extends StatelessWidget {
                     height: 220,
                     alignment: Alignment.center,
                     decoration: BoxDecoration(
-                      color: const Color(0xFFE8F1FD).withOpacity(0.3),
+                      color: const Color(0xFFE8F1FD).withValues(alpha: 0.3),
                       borderRadius: BorderRadius.circular(12),
                       border: Border.all(color: const Color(0xFFD0E1FD)),
                     ),
@@ -119,7 +119,7 @@ class HomeScreen extends StatelessWidget {
                     height: 220,
                     alignment: Alignment.center,
                     decoration: BoxDecoration(
-                      color: const Color(0xFFE8F1FD).withOpacity(0.3),
+                      color: const Color(0xFFE8F1FD).withValues(alpha: 0.3),
                       borderRadius: BorderRadius.circular(12),
                       border: Border.all(color: const Color(0xFFD0E1FD)),
                     ),
@@ -164,7 +164,7 @@ class HomeScreen extends StatelessWidget {
                       child: Container(
                         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
                         decoration: BoxDecoration(
-                          color: const Color(0xFFE8F1FD).withOpacity(0.5),
+                          color: const Color(0xFFE8F1FD).withValues(alpha: 0.5),
                           borderRadius: BorderRadius.circular(12),
                           border: Border.all(
                             color: const Color(0xFFD0E1FD),
