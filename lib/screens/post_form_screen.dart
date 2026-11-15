@@ -3,6 +3,9 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import '../models/post_model.dart';
 import 'post_detail_screen.dart'; // 상세 화면 임포트
+//이미지 첨부위한 임포트
+import 'image_picker_widget.dart';
+import 'dart:io';
 
 class PostFormScreen extends StatefulWidget {
   final Post? post; // null이면 작성 모드, 존재하면 수정 모드
@@ -20,6 +23,8 @@ class _PostFormScreenState extends State<PostFormScreen> {
   bool _isAdmin = false;
   bool _isLoadingAdmin = true;
   bool _isNotice = false; // 공지사항 여부 체크박스
+
+  String? _finalImageUrl; // 이미지 첨부 변수
 
   @override
   void initState() {
@@ -96,7 +101,7 @@ class _PostFormScreenState extends State<PostFormScreen> {
           'commentCount': 0,
           'reportCount': 0, // 신고 카운트 기본값
           'category': category, // 관리자인 경우 체크박스에 따라 '공지' 또는 '전체'
-          'imageUrl': null,
+          'imageUrl':  _finalImageUrl,//이미지첨부
         });
 
         if (!mounted) return;
@@ -188,6 +193,13 @@ class _PostFormScreenState extends State<PostFormScreen> {
                 decoration: const InputDecoration(hintText: '내용을 입력하세요', border: OutlineInputBorder()),
               ),
             ),
+            //이미지 첨부
+            ImagePickerWidget(
+              onImageUploaded: (url) {
+                _finalImageUrl = url; // 위젯이 던져준 URL만 받아먹음
+              },
+            ),
+            //=======================================
             const SizedBox(height: 16),
             SizedBox(
               width: double.infinity,
