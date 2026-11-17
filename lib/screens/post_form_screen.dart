@@ -5,7 +5,6 @@ import '../models/post_model.dart';
 import 'post_detail_screen.dart'; // 상세 화면 임포트
 //이미지 첨부위한 임포트
 import 'image_picker_widget.dart';
-import 'dart:io';
 
 class PostFormScreen extends StatefulWidget {
   final Post? post; // null이면 작성 모드, 존재하면 수정 모드
