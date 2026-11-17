@@ -1,3 +1,4 @@
+
 import 'package:cloud_firestore/cloud_firestore.dart';
 
 class Post {
@@ -10,6 +11,7 @@ class Post {
   final int likeCount;
   final int commentCount;
   final int reportCount;
+  final int viewCount;
   final String category;
   final String? imageUrl;
 
@@ -23,22 +25,27 @@ class Post {
     this.likeCount = 0,
     this.commentCount = 0,
     this.reportCount = 0,
+    this.viewCount = 0,
     this.category = '전체',
     this.imageUrl,
   });
 
   factory Post.fromFirestore(DocumentSnapshot doc) {
     final data = doc.data() as Map<String, dynamic>;
+
     return Post(
       id: doc.id,
       title: data['title'] ?? '',
       content: data['content'] ?? '',
       authorId: data['authorId'] ?? '',
       authorName: data['authorName'] ?? '',
-      createdAt: (data['createdAt'] as Timestamp?)?.toDate() ?? DateTime.now(),
-      likeCount: data['likeCount'] ?? 0,
-      commentCount: data['commentCount'] ?? 0,
-      reportCount: data['reportCount'] ?? 0,
+      createdAt:
+      (data['createdAt'] as Timestamp?)?.toDate() ??
+          DateTime.now(),
+      likeCount: (data['likeCount'] as num?)?.toInt() ?? 0,
+      commentCount: (data['commentCount'] as num?)?.toInt() ?? 0,
+      reportCount: (data['reportCount'] as num?)?.toInt() ?? 0,
+      viewCount: (data['viewCount'] as num?)?.toInt() ?? 0,
       category: data['category'] ?? '전체',
       imageUrl: data['imageUrl'],
     );
@@ -54,6 +61,7 @@ class Post {
       'likeCount': likeCount,
       'commentCount': commentCount,
       'reportCount': reportCount,
+      'viewCount': viewCount,
       'category': category,
       'imageUrl': imageUrl,
     };
@@ -81,12 +89,15 @@ class Comment {
 
   factory Comment.fromFirestore(DocumentSnapshot doc) {
     final data = doc.data() as Map<String, dynamic>;
+
     return Comment(
       id: doc.id,
       authorId: data['authorId'] ?? '',
       authorName: data['authorName'] ?? '익명',
       content: data['content'] ?? '',
-      createdAt: (data['createdAt'] as Timestamp?)?.toDate() ?? DateTime.now(),
+      createdAt:
+      (data['createdAt'] as Timestamp?)?.toDate() ??
+          DateTime.now(),
       parentId: data['parentId'],
       isDeleted: data['isDeleted'] ?? false,
     );

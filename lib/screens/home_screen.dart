@@ -1,11 +1,100 @@
+
 import 'package:flutter/material.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
+
 import '../models/post_model.dart';
 import 'post_detail_screen.dart';
 import 'notification_list_screen.dart';
 
 class HomeScreen extends StatelessWidget {
   const HomeScreen({super.key});
+
+  // 조회수 기준 인기글 정렬
+  // 1순위: 조회수 내림차순
+  // 2순위: 작성일 최신순
+  static List<QueryDocumentSnapshot> _sortPopularPosts(
+      List<QueryDocumentSnapshot> documents,
+      ) {
+    final sortedDocs = List<QueryDocumentSnapshot>.from(
+      documents,
+    );
+
+    sortedDocs.sort((a, b) {
+      final aData = a.data() as Map<String, dynamic>;
+      final bData = b.data() as Map<String, dynamic>;
+
+      final aViews =
+          (aData['viewCount'] as num?)?.toInt() ?? 0;
+      final bViews =
+          (bData['viewCount'] as num?)?.toInt() ?? 0;
+
+      final viewCompare = bViews.compareTo(aViews);
+
+      if (viewCompare != 0) {
+        return viewCompare;
+      }
+
+      final aTime = aData['createdAt'] as Timestamp?;
+      final bTime = bData['createdAt'] as Timestamp?;
+
+      if (aTime == null && bTime == null) {
+        return a.id.compareTo(b.id);
+      }
+
+      if (aTime == null) return 1;
+      if (bTime == null) return -1;
+
+      final timeCompare = bTime.compareTo(aTime);
+
+      if (timeCompare != 0) {
+        return timeCompare;
+      }
+
+      return a.id.compareTo(b.id);
+    });
+
+    return sortedDocs.take(5).toList();
+  }
+
+  // 공지사항 최신순 정렬
+  static List<QueryDocumentSnapshot> _sortNotices(
+      List<QueryDocumentSnapshot> documents,
+      ) {
+    final sortedDocs = List<QueryDocumentSnapshot>.from(
+      documents,
+    );
+
+    sortedDocs.sort((a, b) {
+      final aData = a.data() as Map<String, dynamic>;
+      final bData = b.data() as Map<String, dynamic>;
+
+      final aTime = aData['createdAt'] as Timestamp?;
+      final bTime = bData['createdAt'] as Timestamp?;
+
+      if (aTime == null && bTime == null) return 0;
+      if (aTime == null) return 1;
+      if (bTime == null) return -1;
+
+      return bTime.compareTo(aTime);
+    });
+
+    return sortedDocs.take(8).toList();
+  }
+
+  // 게시글 상세 화면 이동
+  void _openPostDetail(
+      BuildContext context,
+      String postId,
+      ) {
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => PostDetailScreen(
+          postId: postId,
+        ),
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -32,7 +121,8 @@ class HomeScreen extends StatelessWidget {
             onPressed: () => Navigator.push(
               context,
               MaterialPageRoute(
-                builder: (_) => const NotificationListScreen(),
+                builder: (_) =>
+                const NotificationListScreen(),
               ),
             ),
           ),
@@ -40,13 +130,15 @@ class HomeScreen extends StatelessWidget {
         ],
       ),
       body: SingleChildScrollView(
-        padding: const EdgeInsets.all(16.0),
+        padding: const EdgeInsets.all(16),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            // 상단 섹션: 공지사항
-            Row(
-              children: const [
+            // ==============================
+            // 1. 공지사항
+            // ==============================
+            const Row(
+              children: [
                 Icon(
                   Icons.campaign_outlined,
                   color: Color(0xFF1E60E6),
@@ -63,69 +155,84 @@ class HomeScreen extends StatelessWidget {
                 ),
               ],
             ),
+
             const SizedBox(height: 12),
+
             StreamBuilder<QuerySnapshot>(
               stream: FirebaseFirestore.instance
                   .collection('posts')
-                  .where('category', isEqualTo: '공지')
+                  .where(
+                'category',
+                isEqualTo: '공지',
+              )
                   .snapshots(),
               builder: (context, snapshot) {
-                if (snapshot.connectionState == ConnectionState.waiting) {
+                if (snapshot.connectionState ==
+                    ConnectionState.waiting) {
                   return Container(
                     height: 220,
                     alignment: Alignment.center,
                     decoration: BoxDecoration(
-                      color: const Color(0xFFE8F1FD).withValues(alpha: 0.3),
-                      borderRadius: BorderRadius.circular(12),
-                      border: Border.all(color: const Color(0xFFD0E1FD)),
+                      color: const Color(0xFFE8F1FD)
+                          .withValues(alpha: 0.3),
+                      borderRadius:
+                      BorderRadius.circular(12),
+                      border: Border.all(
+                        color: const Color(0xFFD0E1FD),
+                      ),
                     ),
-                    child: const CircularProgressIndicator(),
+                    child:
+                    const CircularProgressIndicator(),
                   );
                 }
 
                 if (snapshot.hasError) {
-                  debugPrint('공지사항 로드 에러: ${snapshot.error}');
+                  debugPrint(
+                    '공지사항 로드 에러: ${snapshot.error}',
+                  );
+
                   return Container(
                     height: 220,
                     alignment: Alignment.center,
                     decoration: BoxDecoration(
-                      color: const Color(0xFFE8F1FD).withValues(alpha: 0.3),
-                      borderRadius: BorderRadius.circular(12),
-                      border: Border.all(color: const Color(0xFFD0E1FD)),
+                      color: const Color(0xFFE8F1FD)
+                          .withValues(alpha: 0.3),
+                      borderRadius:
+                      BorderRadius.circular(12),
+                      border: Border.all(
+                        color: const Color(0xFFD0E1FD),
+                      ),
                     ),
                     child: const Text(
                       '공지사항을 불러오지 못했습니다.',
-                      style: TextStyle(color: Colors.grey),
+                      style: TextStyle(
+                        color: Colors.grey,
+                      ),
                     ),
                   );
                 }
 
-                final docs = snapshot.data?.docs ?? [];
+                final docs = _sortNotices(
+                  snapshot.data?.docs ?? [],
+                );
 
-                // 메모리에서 최신순 정렬 및 최대 8개 제한 (복합 인덱스 에러 방지)
-                docs.sort((a, b) {
-                  final aData = a.data() as Map<String, dynamic>;
-                  final bData = b.data() as Map<String, dynamic>;
-                  final aTime = aData['createdAt'] as Timestamp?;
-                  final bTime = bData['createdAt'] as Timestamp?;
-                  if (aTime == null || bTime == null) return 0;
-                  return bTime.compareTo(aTime);
-                });
-
-                final limitedDocs = docs.take(8).toList();
-
-                if (limitedDocs.isEmpty) {
+                if (docs.isEmpty) {
                   return Container(
                     height: 220,
                     alignment: Alignment.center,
                     decoration: BoxDecoration(
-                      color: const Color(0xFFE8F1FD).withValues(alpha: 0.3),
-                      borderRadius: BorderRadius.circular(12),
-                      border: Border.all(color: const Color(0xFFD0E1FD)),
+                      color: const Color(0xFFE8F1FD)
+                          .withValues(alpha: 0.3),
+                      borderRadius:
+                      BorderRadius.circular(12),
+                      border: Border.all(
+                        color: const Color(0xFFD0E1FD),
+                      ),
                     ),
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: const [
+                    child: const Column(
+                      mainAxisAlignment:
+                      MainAxisAlignment.center,
+                      children: [
                         Icon(
                           Icons.campaign_outlined,
                           size: 38,
@@ -147,27 +254,37 @@ class HomeScreen extends StatelessWidget {
 
                 return ListView.separated(
                   shrinkWrap: true,
-                  physics: const NeverScrollableScrollPhysics(),
-                  itemCount: limitedDocs.length,
-                  separatorBuilder: (_, __) => const SizedBox(height: 10),
+                  physics:
+                  const NeverScrollableScrollPhysics(),
+                  itemCount: docs.length,
+                  separatorBuilder: (_, _) =>
+                  const SizedBox(height: 10),
                   itemBuilder: (context, index) {
-                    final post = Post.fromFirestore(limitedDocs[index]);
+                    final post = Post.fromFirestore(
+                      docs[index],
+                    );
 
                     return InkWell(
-                      onTap: () => Navigator.push(
+                      onTap: () => _openPostDetail(
                         context,
-                        MaterialPageRoute(
-                          builder: (_) => PostDetailScreen(postId: post.id),
-                        ),
+                        post.id,
                       ),
-                      borderRadius: BorderRadius.circular(12),
+                      borderRadius:
+                      BorderRadius.circular(12),
                       child: Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+                        padding:
+                        const EdgeInsets.symmetric(
+                          horizontal: 16,
+                          vertical: 14,
+                        ),
                         decoration: BoxDecoration(
-                          color: const Color(0xFFE8F1FD).withValues(alpha: 0.5),
-                          borderRadius: BorderRadius.circular(12),
+                          color: const Color(0xFFE8F1FD)
+                              .withValues(alpha: 0.5),
+                          borderRadius:
+                          BorderRadius.circular(12),
                           border: Border.all(
-                            color: const Color(0xFFD0E1FD),
+                            color:
+                            const Color(0xFFD0E1FD),
                           ),
                         ),
                         child: Row(
@@ -182,9 +299,11 @@ class HomeScreen extends StatelessWidget {
                               child: Text(
                                 post.title,
                                 maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
+                                overflow:
+                                TextOverflow.ellipsis,
                                 style: const TextStyle(
-                                  fontWeight: FontWeight.bold,
+                                  fontWeight:
+                                  FontWeight.bold,
                                   fontSize: 15,
                                   color: Colors.black87,
                                 ),
@@ -192,7 +311,8 @@ class HomeScreen extends StatelessWidget {
                             ),
                             const SizedBox(width: 8),
                             Text(
-                              '${post.createdAt.month}.${post.createdAt.day}',
+                              '${post.createdAt.month}.'
+                                  '${post.createdAt.day}',
                               style: const TextStyle(
                                 fontSize: 12,
                                 color: Color(0xFF8A9098),
@@ -208,15 +328,20 @@ class HomeScreen extends StatelessWidget {
             ),
 
             const SizedBox(height: 32),
+
             const Divider(
               color: Color(0xFFECEFF1),
               thickness: 8,
             ),
+
             const SizedBox(height: 20),
 
-            // 하단 섹션: 실시간 인기글
-            Row(
-              children: const [
+            // ==============================
+            // 2. 실시간 인기글
+            // 조회수 기준 TOP 5
+            // ==============================
+            const Row(
+              children: [
                 Icon(
                   Icons.local_fire_department,
                   color: Colors.orange,
@@ -233,31 +358,53 @@ class HomeScreen extends StatelessWidget {
                 ),
               ],
             ),
+
             const SizedBox(height: 12),
+
             SizedBox(
               height: 170,
               child: StreamBuilder<QuerySnapshot>(
+                // 모든 게시글을 가져온 후
+                // viewCount 기준으로 정렬
+                // 기존 viewCount 없는 게시글도 포함
                 stream: FirebaseFirestore.instance
                     .collection('posts')
-                    .orderBy('likeCount', descending: true)
-                    .limit(5)
                     .snapshots(),
                 builder: (context, snapshot) {
-                  if (snapshot.connectionState == ConnectionState.waiting) {
-                    return const Center(child: CircularProgressIndicator());
+                  if (snapshot.connectionState ==
+                      ConnectionState.waiting) {
+                    return const Center(
+                      child: CircularProgressIndicator(),
+                    );
                   }
 
                   if (snapshot.hasError) {
-                    return const Center(child: Text('인기글을 불러오지 못했습니다.', style: TextStyle(color: Colors.grey)));
+                    debugPrint(
+                      '인기글 로드 에러: ${snapshot.error}',
+                    );
+
+                    return const Center(
+                      child: Text(
+                        '인기글을 불러오지 못했습니다.',
+                        style: TextStyle(
+                          color: Colors.grey,
+                        ),
+                      ),
+                    );
                   }
 
-                  final docs = snapshot.data?.docs ?? [];
+                  final docs = _sortPopularPosts(
+                    snapshot.data?.docs ?? [],
+                  );
 
                   if (docs.isEmpty) {
                     return const Center(
                       child: Text(
                         '등록된 인기글이 없습니다.',
-                        style: TextStyle(color: Colors.grey, fontSize: 13),
+                        style: TextStyle(
+                          color: Colors.grey,
+                          fontSize: 13,
+                        ),
                       ),
                     );
                   }
@@ -265,78 +412,99 @@ class HomeScreen extends StatelessWidget {
                   return ListView.separated(
                     scrollDirection: Axis.horizontal,
                     itemCount: docs.length,
-                    separatorBuilder: (_, __) => const SizedBox(width: 12),
+                    separatorBuilder: (_, _) =>
+                    const SizedBox(width: 12),
                     itemBuilder: (context, index) {
-                      final post = Post.fromFirestore(docs[index]);
+                      final post = Post.fromFirestore(
+                        docs[index],
+                      );
 
                       return InkWell(
-                        onTap: () => Navigator.push(
+                        onTap: () => _openPostDetail(
                           context,
-                          MaterialPageRoute(
-                            builder: (_) => PostDetailScreen(postId: post.id),
-                          ),
+                          post.id,
                         ),
-                        borderRadius: BorderRadius.circular(12),
+                        borderRadius:
+                        BorderRadius.circular(12),
                         child: Container(
                           width: 230,
                           padding: const EdgeInsets.all(14),
                           decoration: BoxDecoration(
                             color: const Color(0xFFF7F8FA),
-                            borderRadius: BorderRadius.circular(12),
-                            border: Border.all(color: const Color(0xFFE2E5EA)),
+                            borderRadius:
+                            BorderRadius.circular(12),
+                            border: Border.all(
+                              color: const Color(0xFFE2E5EA),
+                            ),
                           ),
                           child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
+                            crossAxisAlignment:
+                            CrossAxisAlignment.start,
                             children: [
                               Row(
                                 children: [
                                   Container(
-                                    padding: const EdgeInsets.symmetric(
+                                    padding:
+                                    const EdgeInsets.symmetric(
                                       horizontal: 6,
                                       vertical: 2,
                                     ),
                                     decoration: BoxDecoration(
-                                      color: Colors.orange.shade50,
-                                      borderRadius: BorderRadius.circular(4),
+                                      color:
+                                      Colors.orange.shade50,
+                                      borderRadius:
+                                      BorderRadius.circular(4),
                                     ),
                                     child: Text(
                                       '인기 #${index + 1}',
                                       style: const TextStyle(
                                         color: Colors.orange,
                                         fontSize: 10,
-                                        fontWeight: FontWeight.bold,
+                                        fontWeight:
+                                        FontWeight.bold,
                                       ),
                                     ),
                                   ),
                                   const Spacer(),
+
+                                  // 조회수 아이콘
                                   const Icon(
-                                    Icons.favorite,
-                                    size: 14,
-                                    color: Colors.redAccent,
+                                    Icons.visibility_outlined,
+                                    size: 15,
+                                    color: Color(0xFF8A9098),
                                   ),
-                                  const SizedBox(width: 3),
+                                  const SizedBox(width: 4),
+
+                                  // 조회수 표시
                                   Text(
-                                    '${post.likeCount}',
+                                    '${post.viewCount}',
                                     style: const TextStyle(
                                       fontSize: 12,
                                       color: Colors.grey,
-                                      fontWeight: FontWeight.bold,
+                                      fontWeight:
+                                      FontWeight.bold,
                                     ),
                                   ),
                                 ],
                               ),
+
                               const Spacer(),
+
                               Text(
                                 post.title,
                                 maxLines: 2,
-                                overflow: TextOverflow.ellipsis,
+                                overflow:
+                                TextOverflow.ellipsis,
                                 style: const TextStyle(
-                                  fontWeight: FontWeight.bold,
+                                  fontWeight:
+                                  FontWeight.bold,
                                   fontSize: 14,
                                   color: Colors.black87,
                                 ),
                               ),
+
                               const SizedBox(height: 6),
+
                               Text(
                                 post.authorName,
                                 style: const TextStyle(
@@ -356,9 +524,12 @@ class HomeScreen extends StatelessWidget {
 
             const SizedBox(height: 32),
 
-            // 하단 섹션: 최신 게시물
-            Row(
-              children: const [
+            // ==============================
+            // 3. 최신 게시물
+            // 기존 작성일 최신순 유지
+            // ==============================
+            const Row(
+              children: [
                 Icon(
                   Icons.access_time,
                   color: Color(0xFF1E60E6),
@@ -375,31 +546,54 @@ class HomeScreen extends StatelessWidget {
                 ),
               ],
             ),
+
             const SizedBox(height: 12),
+
             SizedBox(
               height: 170,
               child: StreamBuilder<QuerySnapshot>(
                 stream: FirebaseFirestore.instance
                     .collection('posts')
-                    .orderBy('createdAt', descending: true)
+                    .orderBy(
+                  'createdAt',
+                  descending: true,
+                )
                     .limit(5)
                     .snapshots(),
                 builder: (context, snapshot) {
-                  if (snapshot.connectionState == ConnectionState.waiting) {
-                    return const Center(child: CircularProgressIndicator());
+                  if (snapshot.connectionState ==
+                      ConnectionState.waiting) {
+                    return const Center(
+                      child: CircularProgressIndicator(),
+                    );
                   }
 
                   if (snapshot.hasError) {
-                    return const Center(child: Text('최신 게시물을 불러오지 못했습니다.', style: TextStyle(color: Colors.grey)));
+                    debugPrint(
+                      '최신 게시물 로드 에러: ${snapshot.error}',
+                    );
+
+                    return const Center(
+                      child: Text(
+                        '최신 게시물을 불러오지 못했습니다.',
+                        style: TextStyle(
+                          color: Colors.grey,
+                        ),
+                      ),
+                    );
                   }
 
-                  final docs = snapshot.data?.docs ?? [];
+                  final docs =
+                      snapshot.data?.docs ?? [];
 
                   if (docs.isEmpty) {
                     return const Center(
                       child: Text(
                         '등록된 최신 게시물이 없습니다.',
-                        style: TextStyle(color: Colors.grey, fontSize: 13),
+                        style: TextStyle(
+                          color: Colors.grey,
+                          fontSize: 13,
+                        ),
                       ),
                     );
                   }
@@ -407,46 +601,59 @@ class HomeScreen extends StatelessWidget {
                   return ListView.separated(
                     scrollDirection: Axis.horizontal,
                     itemCount: docs.length,
-                    separatorBuilder: (_, __) => const SizedBox(width: 12),
+                    separatorBuilder: (_, _) =>
+                    const SizedBox(width: 12),
                     itemBuilder: (context, index) {
-                      final post = Post.fromFirestore(docs[index]);
+                      final post = Post.fromFirestore(
+                        docs[index],
+                      );
 
                       return InkWell(
-                        onTap: () => Navigator.push(
+                        onTap: () => _openPostDetail(
                           context,
-                          MaterialPageRoute(
-                            builder: (_) => PostDetailScreen(postId: post.id),
-                          ),
+                          post.id,
                         ),
-                        borderRadius: BorderRadius.circular(12),
+                        borderRadius:
+                        BorderRadius.circular(12),
                         child: Container(
                           width: 230,
                           padding: const EdgeInsets.all(14),
                           decoration: BoxDecoration(
                             color: const Color(0xFFF7F8FA),
-                            borderRadius: BorderRadius.circular(12),
-                            border: Border.all(color: const Color(0xFFE2E5EA)),
+                            borderRadius:
+                            BorderRadius.circular(12),
+                            border: Border.all(
+                              color: const Color(0xFFE2E5EA),
+                            ),
                           ),
                           child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
+                            crossAxisAlignment:
+                            CrossAxisAlignment.start,
                             children: [
                               Row(
                                 children: [
                                   Container(
-                                    padding: const EdgeInsets.symmetric(
+                                    padding:
+                                    const EdgeInsets.symmetric(
                                       horizontal: 6,
                                       vertical: 2,
                                     ),
                                     decoration: BoxDecoration(
-                                      color: const Color(0xFFE8F1FD),
-                                      borderRadius: BorderRadius.circular(4),
+                                      color: const Color(
+                                        0xFFE8F1FD,
+                                      ),
+                                      borderRadius:
+                                      BorderRadius.circular(4),
                                     ),
                                     child: const Text(
                                       'NEW',
                                       style: TextStyle(
-                                        color: Color(0xFF1E60E6),
+                                        color: Color(
+                                          0xFF1E60E6,
+                                        ),
                                         fontSize: 10,
-                                        fontWeight: FontWeight.bold,
+                                        fontWeight:
+                                        FontWeight.bold,
                                       ),
                                     ),
                                   ),
@@ -466,18 +673,24 @@ class HomeScreen extends StatelessWidget {
                                   ),
                                 ],
                               ),
+
                               const Spacer(),
+
                               Text(
                                 post.title,
                                 maxLines: 2,
-                                overflow: TextOverflow.ellipsis,
+                                overflow:
+                                TextOverflow.ellipsis,
                                 style: const TextStyle(
-                                  fontWeight: FontWeight.bold,
+                                  fontWeight:
+                                  FontWeight.bold,
                                   fontSize: 14,
                                   color: Colors.black87,
                                 ),
                               ),
+
                               const SizedBox(height: 6),
+
                               Text(
                                 post.authorName,
                                 style: const TextStyle(
