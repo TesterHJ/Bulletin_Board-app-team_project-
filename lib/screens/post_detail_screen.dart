@@ -55,11 +55,18 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
 
   // 게시글 신고
   Future<void> _reportPost(Post post) async {
+    final user = FirebaseAuth.instance.currentUser;
+    if (user != null && post.authorId == user.uid) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('본인이 작성한 게시물은 신고할 수 없습니다.')),
+      );
+      return;
+    }
+
     final reasons = [
       '부적절한 내용 / 욕설',
       '광고 / 스팸',
       '도배 / 중복 게시',
-      '음란물',
       '기타',
     ];
 
