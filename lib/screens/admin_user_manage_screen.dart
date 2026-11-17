@@ -165,7 +165,7 @@ class _AdminUserManageScreenState extends State<AdminUserManageScreen>
       context: context,
       builder: (ctx) => AlertDialog(
         title: const Text('계정 임시 삭제'),
-        content: Text('$email 사용자를 임시 삭제하시겠습니까?\n언제든지 다시 복구할 수 있습니다.'),
+        content: Text("'$email'\n계정을 임시 삭제하시겠습니까?\n언제든지 다시 복구할 수 있습니다."),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('취소')),
           TextButton(
@@ -181,6 +181,7 @@ class _AdminUserManageScreenState extends State<AdminUserManageScreen>
         await FirebaseFirestore.instance.collection('users').doc(userId).update({
           'isDeleted': true,
           'deletedAt': FieldValue.serverTimestamp(),
+          'deletedBy': 'admin',
         });
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
@@ -233,7 +234,7 @@ class _AdminUserManageScreenState extends State<AdminUserManageScreen>
       context: context,
       builder: (ctx) => AlertDialog(
         title: const Text('계정 영구 삭제'),
-        content: Text('$email 사용자의 정보를 영구적으로 삭제하시겠습니까?\n이 작업은 되돌릴 수 없습니다.'),
+        content: Text("'$email'\n계정을 영구적으로 삭제하시겠습니까?\n이 작업은 되돌릴 수 없습니다."),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('취소')),
           TextButton(
@@ -491,6 +492,24 @@ class _AdminUserManageScreenState extends State<AdminUserManageScreen>
                           style: TextStyle(color: Colors.green.shade800, fontSize: 10, fontWeight: FontWeight.bold),
                         ),
                       ),
+                    if (showDeleted) ...[
+                      const SizedBox(width: 6),
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                        decoration: BoxDecoration(
+                          color: (data['deletedBy'] == 'admin') ? Colors.orange.shade100 : Colors.grey.shade200,
+                          borderRadius: BorderRadius.circular(4),
+                        ),
+                        child: Text(
+                          (data['deletedBy'] == 'admin') ? '관리자 삭제' : '회원 탈퇴',
+                          style: TextStyle(
+                            color: (data['deletedBy'] == 'admin') ? Colors.orange.shade800 : Colors.grey.shade700,
+                            fontSize: 10,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                      ),
+                    ],
                     if (isSuspended) ...[
                       const SizedBox(width: 6),
                       Container(

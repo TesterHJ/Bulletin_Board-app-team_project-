@@ -8,7 +8,8 @@ import 'post_form_screen.dart';
 import 'post_search_screen.dart';
 
 class AllPostsScreen extends StatefulWidget {
-  const AllPostsScreen({super.key});
+  final String initialCategory;
+  const AllPostsScreen({super.key, this.initialCategory = '전체'});
 
   @override
   State<AllPostsScreen> createState() =>
@@ -16,7 +17,23 @@ class AllPostsScreen extends StatefulWidget {
 }
 
 class _AllPostsScreenState extends State<AllPostsScreen> {
-  String _selectedCategory = '전체';
+  late String _selectedCategory;
+
+  @override
+  void initState() {
+    super.initState();
+    _selectedCategory = widget.initialCategory;
+  }
+
+  @override
+  void didUpdateWidget(covariant AllPostsScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.initialCategory != widget.initialCategory) {
+      setState(() {
+        _selectedCategory = widget.initialCategory;
+      });
+    }
+  }
 
   // 게시글 작성일 비교
   int _compareCreatedAt(

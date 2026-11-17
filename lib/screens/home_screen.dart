@@ -7,7 +7,8 @@ import 'post_detail_screen.dart';
 import 'notification_list_screen.dart';
 
 class HomeScreen extends StatelessWidget {
-  const HomeScreen({super.key});
+  final ValueChanged<String>? onNavigateToCategory;
+  const HomeScreen({super.key, this.onNavigateToCategory});
 
   // 조회수 기준 인기글 정렬
   // 1순위: 조회수 내림차순
@@ -137,21 +138,30 @@ class HomeScreen extends StatelessWidget {
             // ==============================
             // 1. 공지사항
             // ==============================
-            const Row(
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Icon(
-                  Icons.campaign_outlined,
-                  color: Color(0xFF1E60E6),
-                  size: 22,
+                const Row(
+                  children: [
+                    Icon(
+                      Icons.campaign_outlined,
+                      color: Color(0xFF1E60E6),
+                      size: 22,
+                    ),
+                    SizedBox(width: 6),
+                    Text(
+                      '공지사항',
+                      style: TextStyle(
+                        fontSize: 17,
+                        fontWeight: FontWeight.bold,
+                        color: Colors.black87,
+                      ),
+                    ),
+                  ],
                 ),
-                SizedBox(width: 6),
-                Text(
-                  '공지사항',
-                  style: TextStyle(
-                    fontSize: 17,
-                    fontWeight: FontWeight.bold,
-                    color: Colors.black87,
-                  ),
+                IconButton(
+                  icon: const Icon(Icons.add, size: 20, color: Color(0xFF8A9098)),
+                  onPressed: () => onNavigateToCategory?.call('공지'),
                 ),
               ],
             ),
@@ -340,21 +350,30 @@ class HomeScreen extends StatelessWidget {
             // 2. 실시간 인기글
             // 조회수 기준 TOP 5
             // ==============================
-            const Row(
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Icon(
-                  Icons.local_fire_department,
-                  color: Colors.orange,
-                  size: 20,
+                const Row(
+                  children: [
+                    Icon(
+                      Icons.local_fire_department,
+                      color: Colors.orange,
+                      size: 20,
+                    ),
+                    SizedBox(width: 6),
+                    Text(
+                      '실시간 인기글',
+                      style: TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.bold,
+                        color: Colors.black87,
+                      ),
+                    ),
+                  ],
                 ),
-                SizedBox(width: 6),
-                Text(
-                  '실시간 인기글',
-                  style: TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.bold,
-                    color: Colors.black87,
-                  ),
+                IconButton(
+                  icon: const Icon(Icons.add, size: 20, color: Color(0xFF8A9098)),
+                  onPressed: () => onNavigateToCategory?.call('인기'),
                 ),
               ],
             ),
@@ -528,21 +547,30 @@ class HomeScreen extends StatelessWidget {
             // 3. 최신 게시물
             // 기존 작성일 최신순 유지
             // ==============================
-            const Row(
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Icon(
-                  Icons.access_time,
-                  color: Color(0xFF1E60E6),
-                  size: 20,
+                const Row(
+                  children: [
+                    Icon(
+                      Icons.access_time,
+                      color: Color(0xFF1E60E6),
+                      size: 20,
+                    ),
+                    SizedBox(width: 6),
+                    Text(
+                      '최신 게시물',
+                      style: TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.bold,
+                        color: Colors.black87,
+                      ),
+                    ),
+                  ],
                 ),
-                SizedBox(width: 6),
-                Text(
-                  '최신 게시물',
-                  style: TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.bold,
-                    color: Colors.black87,
-                  ),
+                IconButton(
+                  icon: const Icon(Icons.add, size: 20, color: Color(0xFF8A9098)),
+                  onPressed: () => onNavigateToCategory?.call('전체'),
                 ),
               ],
             ),

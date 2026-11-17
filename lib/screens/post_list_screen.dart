@@ -13,20 +13,28 @@ class PostListScreen extends StatefulWidget {
 
 class _PostListScreenState extends State<PostListScreen> {
   int _currentNavIndex = 0;
+  String _allPostsInitialCategory = '전체';
 
-  final List<Widget> _screens = const [
-    HomeScreen(),
-    AllPostsScreen(),
-    PostSearchScreen(),
-    MyPageScreen(),
-  ];
+  void _switchToCategory(String category) {
+    setState(() {
+      _allPostsInitialCategory = category;
+      _currentNavIndex = 1; // 전체글 탭 인덱스
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
+    final List<Widget> screens = [
+      HomeScreen(onNavigateToCategory: _switchToCategory),
+      AllPostsScreen(initialCategory: _allPostsInitialCategory),
+      const PostSearchScreen(),
+      const MyPageScreen(),
+    ];
+
     return Scaffold(
       body: IndexedStack(
         index: _currentNavIndex,
-        children: _screens,
+        children: screens,
       ),
       bottomNavigationBar: Container(
         decoration: const BoxDecoration(
