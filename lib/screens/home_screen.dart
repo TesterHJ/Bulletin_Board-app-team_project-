@@ -8,33 +8,54 @@ import 'notification_list_screen.dart';
 
 class HomeScreen extends StatelessWidget {
   final ValueChanged<String>? onNavigateToCategory;
-  const HomeScreen({super.key, this.onNavigateToCategory});
 
-  // 조회수 기준 인기글 정렬
-  // 1순위: 조회수 내림차순
-  // 2순위: 작성일 최신순
+  const HomeScreen({
+    super.key,
+    this.onNavigateToCategory,
+  });
+
+  // ==========================================
+  // 인기글 선정
+  //
+  // 1. 추천수가 1개 이상인 게시글만 선정
+  // 2. 추천수가 높은 순으로 정렬
+  // 3. 추천수가 같으면 최신 작성순
+  // 4. 최대 5개 표시
+  //
+  // 조회수(viewCount)는 사용하지 않음
+  // ==========================================
   static List<QueryDocumentSnapshot> _sortPopularPosts(
       List<QueryDocumentSnapshot> documents,
       ) {
-    final sortedDocs = List<QueryDocumentSnapshot>.from(
-      documents,
-    );
+    // 추천수가 0인 게시글 제외
+    final popularDocs = documents.where((doc) {
+      final data = doc.data() as Map<String, dynamic>;
 
-    sortedDocs.sort((a, b) {
+      final likeCount =
+          (data['likeCount'] as num?)?.toInt() ?? 0;
+
+      return likeCount >= 1;
+    }).toList();
+
+    // 추천수 기준 정렬
+    popularDocs.sort((a, b) {
       final aData = a.data() as Map<String, dynamic>;
       final bData = b.data() as Map<String, dynamic>;
 
-      final aViews =
-          (aData['viewCount'] as num?)?.toInt() ?? 0;
-      final bViews =
-          (bData['viewCount'] as num?)?.toInt() ?? 0;
+      final aLikes =
+          (aData['likeCount'] as num?)?.toInt() ?? 0;
 
-      final viewCompare = bViews.compareTo(aViews);
+      final bLikes =
+          (bData['likeCount'] as num?)?.toInt() ?? 0;
 
-      if (viewCompare != 0) {
-        return viewCompare;
+      // 추천수 높은 순
+      final likeCompare = bLikes.compareTo(aLikes);
+
+      if (likeCompare != 0) {
+        return likeCompare;
       }
 
+      // 추천수가 같으면 최신 작성순
       final aTime = aData['createdAt'] as Timestamp?;
       final bTime = bData['createdAt'] as Timestamp?;
 
@@ -54,16 +75,18 @@ class HomeScreen extends StatelessWidget {
       return a.id.compareTo(b.id);
     });
 
-    return sortedDocs.take(5).toList();
+    // 인기글 최대 5개
+    return popularDocs.take(5).toList();
   }
 
+  // ==========================================
   // 공지사항 최신순 정렬
+  // ==========================================
   static List<QueryDocumentSnapshot> _sortNotices(
       List<QueryDocumentSnapshot> documents,
       ) {
-    final sortedDocs = List<QueryDocumentSnapshot>.from(
-      documents,
-    );
+    final sortedDocs =
+    List<QueryDocumentSnapshot>.from(documents);
 
     sortedDocs.sort((a, b) {
       final aData = a.data() as Map<String, dynamic>;
@@ -72,17 +95,26 @@ class HomeScreen extends StatelessWidget {
       final aTime = aData['createdAt'] as Timestamp?;
       final bTime = bData['createdAt'] as Timestamp?;
 
-      if (aTime == null && bTime == null) return 0;
+      if (aTime == null && bTime == null) {
+        return a.id.compareTo(b.id);
+      }
+
       if (aTime == null) return 1;
       if (bTime == null) return -1;
 
-      return bTime.compareTo(aTime);
+      final result = bTime.compareTo(aTime);
+
+      if (result != 0) return result;
+
+      return a.id.compareTo(b.id);
     });
 
     return sortedDocs.take(8).toList();
   }
 
+  // ==========================================
   // 게시글 상세 화면 이동
+  // ==========================================
   void _openPostDetail(
       BuildContext context,
       String postId,
@@ -97,10 +129,17 @@ class HomeScreen extends StatelessWidget {
     );
   }
 
+  // ==========================================
+  // 홈 화면
+  // ==========================================
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: Colors.white,
+
+      // ======================================
+      // 상단 앱바
+      // ======================================
       appBar: AppBar(
         backgroundColor: Colors.white,
         elevation: 0,
@@ -130,16 +169,19 @@ class HomeScreen extends StatelessWidget {
           const SizedBox(width: 4),
         ],
       ),
+
       body: SingleChildScrollView(
         padding: const EdgeInsets.all(16),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            // ==============================
+
+            // ==================================
             // 1. 공지사항
-            // ==============================
+            // ==================================
             Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              mainAxisAlignment:
+              MainAxisAlignment.spaceBetween,
               children: [
                 const Row(
                   children: [
@@ -160,8 +202,13 @@ class HomeScreen extends StatelessWidget {
                   ],
                 ),
                 IconButton(
-                  icon: const Icon(Icons.add, size: 20, color: Color(0xFF8A9098)),
-                  onPressed: () => onNavigateToCategory?.call('공지'),
+                  icon: const Icon(
+                    Icons.add,
+                    size: 20,
+                    color: Color(0xFF8A9098),
+                  ),
+                  onPressed: () =>
+                      onNavigateToCategory?.call('공지'),
                 ),
               ],
             ),
@@ -270,9 +317,8 @@ class HomeScreen extends StatelessWidget {
                   separatorBuilder: (_, _) =>
                   const SizedBox(height: 10),
                   itemBuilder: (context, index) {
-                    final post = Post.fromFirestore(
-                      docs[index],
-                    );
+                    final post =
+                    Post.fromFirestore(docs[index]);
 
                     return InkWell(
                       onTap: () => _openPostDetail(
@@ -346,12 +392,15 @@ class HomeScreen extends StatelessWidget {
 
             const SizedBox(height: 20),
 
-            // ==============================
+            // ==================================
             // 2. 실시간 인기글
-            // 조회수 기준 TOP 5
-            // ==============================
+            //
+            // 추천수 1개 이상만 표시
+            // 조회수는 선정 기준에서 제외
+            // ==================================
             Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              mainAxisAlignment:
+              MainAxisAlignment.spaceBetween,
               children: [
                 const Row(
                   children: [
@@ -372,8 +421,13 @@ class HomeScreen extends StatelessWidget {
                   ],
                 ),
                 IconButton(
-                  icon: const Icon(Icons.add, size: 20, color: Color(0xFF8A9098)),
-                  onPressed: () => onNavigateToCategory?.call('인기'),
+                  icon: const Icon(
+                    Icons.add,
+                    size: 20,
+                    color: Color(0xFF8A9098),
+                  ),
+                  onPressed: () =>
+                      onNavigateToCategory?.call('인기'),
                 ),
               ],
             ),
@@ -383,12 +437,13 @@ class HomeScreen extends StatelessWidget {
             SizedBox(
               height: 170,
               child: StreamBuilder<QuerySnapshot>(
-                // 모든 게시글을 가져온 후
-                // viewCount 기준으로 정렬
-                // 기존 viewCount 없는 게시글도 포함
+                // 전체 게시글 실시간 조회
+                // 추천수가 0인 게시글은
+                // _sortPopularPosts에서 제외
                 stream: FirebaseFirestore.instance
                     .collection('posts')
                     .snapshots(),
+
                 builder: (context, snapshot) {
                   if (snapshot.connectionState ==
                       ConnectionState.waiting) {
@@ -412,6 +467,8 @@ class HomeScreen extends StatelessWidget {
                     );
                   }
 
+                  // 추천수가 1개 이상인 글만 추출
+                  // 추천수 높은 순 TOP 5
                   final docs = _sortPopularPosts(
                     snapshot.data?.docs ?? [],
                   );
@@ -419,7 +476,7 @@ class HomeScreen extends StatelessWidget {
                   if (docs.isEmpty) {
                     return const Center(
                       child: Text(
-                        '등록된 인기글이 없습니다.',
+                        '추천받은 인기글이 없습니다.',
                         style: TextStyle(
                           color: Colors.grey,
                           fontSize: 13,
@@ -433,10 +490,10 @@ class HomeScreen extends StatelessWidget {
                     itemCount: docs.length,
                     separatorBuilder: (_, _) =>
                     const SizedBox(width: 12),
+
                     itemBuilder: (context, index) {
-                      final post = Post.fromFirestore(
-                        docs[index],
-                      );
+                      final post =
+                      Post.fromFirestore(docs[index]);
 
                       return InkWell(
                         onTap: () => _openPostDetail(
@@ -447,13 +504,16 @@ class HomeScreen extends StatelessWidget {
                         BorderRadius.circular(12),
                         child: Container(
                           width: 230,
-                          padding: const EdgeInsets.all(14),
+                          padding:
+                          const EdgeInsets.all(14),
                           decoration: BoxDecoration(
-                            color: const Color(0xFFF7F8FA),
+                            color:
+                            const Color(0xFFF7F8FA),
                             borderRadius:
                             BorderRadius.circular(12),
                             border: Border.all(
-                              color: const Color(0xFFE2E5EA),
+                              color:
+                              const Color(0xFFE2E5EA),
                             ),
                           ),
                           child: Column(
@@ -464,15 +524,18 @@ class HomeScreen extends StatelessWidget {
                                 children: [
                                   Container(
                                     padding:
-                                    const EdgeInsets.symmetric(
+                                    const EdgeInsets
+                                        .symmetric(
                                       horizontal: 6,
                                       vertical: 2,
                                     ),
-                                    decoration: BoxDecoration(
-                                      color:
-                                      Colors.orange.shade50,
+                                    decoration:
+                                    BoxDecoration(
+                                      color: Colors
+                                          .orange.shade50,
                                       borderRadius:
-                                      BorderRadius.circular(4),
+                                      BorderRadius
+                                          .circular(4),
                                     ),
                                     child: Text(
                                       '인기 #${index + 1}',
@@ -484,19 +547,20 @@ class HomeScreen extends StatelessWidget {
                                       ),
                                     ),
                                   ),
+
                                   const Spacer(),
 
-                                  // 조회수 아이콘
                                   const Icon(
-                                    Icons.visibility_outlined,
+                                    Icons.favorite_border,
                                     size: 15,
-                                    color: Color(0xFF8A9098),
+                                    color:
+                                    Color(0xFF8A9098),
                                   ),
+
                                   const SizedBox(width: 4),
 
-                                  // 조회수 표시
                                   Text(
-                                    '${post.viewCount}',
+                                    '${post.likeCount}',
                                     style: const TextStyle(
                                       fontSize: 12,
                                       color: Colors.grey,
@@ -528,7 +592,8 @@ class HomeScreen extends StatelessWidget {
                                 post.authorName,
                                 style: const TextStyle(
                                   fontSize: 12,
-                                  color: Color(0xFF8A9098),
+                                  color:
+                                  Color(0xFF8A9098),
                                 ),
                               ),
                             ],
@@ -543,12 +608,15 @@ class HomeScreen extends StatelessWidget {
 
             const SizedBox(height: 32),
 
-            // ==============================
+            // ==================================
             // 3. 최신 게시물
+            //
             // 기존 작성일 최신순 유지
-            // ==============================
+            // 추천수와 관계없이 표시
+            // ==================================
             Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              mainAxisAlignment:
+              MainAxisAlignment.spaceBetween,
               children: [
                 const Row(
                   children: [
@@ -569,8 +637,13 @@ class HomeScreen extends StatelessWidget {
                   ],
                 ),
                 IconButton(
-                  icon: const Icon(Icons.add, size: 20, color: Color(0xFF8A9098)),
-                  onPressed: () => onNavigateToCategory?.call('전체'),
+                  icon: const Icon(
+                    Icons.add,
+                    size: 20,
+                    color: Color(0xFF8A9098),
+                  ),
+                  onPressed: () =>
+                      onNavigateToCategory?.call('전체'),
                 ),
               ],
             ),
@@ -588,6 +661,7 @@ class HomeScreen extends StatelessWidget {
                 )
                     .limit(5)
                     .snapshots(),
+
                 builder: (context, snapshot) {
                   if (snapshot.connectionState ==
                       ConnectionState.waiting) {
@@ -631,10 +705,10 @@ class HomeScreen extends StatelessWidget {
                     itemCount: docs.length,
                     separatorBuilder: (_, _) =>
                     const SizedBox(width: 12),
+
                     itemBuilder: (context, index) {
-                      final post = Post.fromFirestore(
-                        docs[index],
-                      );
+                      final post =
+                      Post.fromFirestore(docs[index]);
 
                       return InkWell(
                         onTap: () => _openPostDetail(
@@ -645,13 +719,16 @@ class HomeScreen extends StatelessWidget {
                         BorderRadius.circular(12),
                         child: Container(
                           width: 230,
-                          padding: const EdgeInsets.all(14),
+                          padding:
+                          const EdgeInsets.all(14),
                           decoration: BoxDecoration(
-                            color: const Color(0xFFF7F8FA),
+                            color:
+                            const Color(0xFFF7F8FA),
                             borderRadius:
                             BorderRadius.circular(12),
                             border: Border.all(
-                              color: const Color(0xFFE2E5EA),
+                              color:
+                              const Color(0xFFE2E5EA),
                             ),
                           ),
                           child: Column(
@@ -662,36 +739,43 @@ class HomeScreen extends StatelessWidget {
                                 children: [
                                   Container(
                                     padding:
-                                    const EdgeInsets.symmetric(
+                                    const EdgeInsets
+                                        .symmetric(
                                       horizontal: 6,
                                       vertical: 2,
                                     ),
-                                    decoration: BoxDecoration(
+                                    decoration:
+                                    BoxDecoration(
                                       color: const Color(
                                         0xFFE8F1FD,
                                       ),
                                       borderRadius:
-                                      BorderRadius.circular(4),
+                                      BorderRadius
+                                          .circular(4),
                                     ),
                                     child: const Text(
                                       'NEW',
                                       style: TextStyle(
-                                        color: Color(
-                                          0xFF1E60E6,
-                                        ),
+                                        color:
+                                        Color(0xFF1E60E6),
                                         fontSize: 10,
                                         fontWeight:
                                         FontWeight.bold,
                                       ),
                                     ),
                                   ),
+
                                   const Spacer(),
+
                                   const Icon(
                                     Icons.favorite_border,
                                     size: 14,
-                                    color: Color(0xFF8A9098),
+                                    color:
+                                    Color(0xFF8A9098),
                                   ),
+
                                   const SizedBox(width: 3),
+
                                   Text(
                                     '${post.likeCount}',
                                     style: const TextStyle(
@@ -723,7 +807,8 @@ class HomeScreen extends StatelessWidget {
                                 post.authorName,
                                 style: const TextStyle(
                                   fontSize: 12,
-                                  color: Color(0xFF8A9098),
+                                  color:
+                                  Color(0xFF8A9098),
                                 ),
                               ),
                             ],

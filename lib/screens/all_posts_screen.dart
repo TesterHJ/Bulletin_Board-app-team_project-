@@ -9,7 +9,11 @@ import 'post_search_screen.dart';
 
 class AllPostsScreen extends StatefulWidget {
   final String initialCategory;
-  const AllPostsScreen({super.key, this.initialCategory = '전체'});
+
+  const AllPostsScreen({
+    super.key,
+    this.initialCategory = '전체',
+  });
 
   @override
   State<AllPostsScreen> createState() =>
@@ -28,6 +32,7 @@ class _AllPostsScreenState extends State<AllPostsScreen> {
   @override
   void didUpdateWidget(covariant AllPostsScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
+
     if (oldWidget.initialCategory != widget.initialCategory) {
       setState(() {
         _selectedCategory = widget.initialCategory;
@@ -35,7 +40,9 @@ class _AllPostsScreenState extends State<AllPostsScreen> {
     }
   }
 
-  // 게시글 작성일 비교
+  // ==========================================
+  // 작성일 최신순 정렬
+  // ==========================================
   int _compareCreatedAt(
       QueryDocumentSnapshot a,
       QueryDocumentSnapshot b,
@@ -60,8 +67,13 @@ class _AllPostsScreenState extends State<AllPostsScreen> {
     return a.id.compareTo(b.id);
   }
 
-  // 인기글: 조회수 내림차순
-  // 조회수가 같으면 최신 작성순
+  // ==========================================
+  // 인기글 정렬
+  //
+  // 1. 추천수 높은 순
+  // 2. 추천수가 같으면 최신 작성순
+  // 3. 조회수는 정렬에 사용하지 않음
+  // ==========================================
   int _comparePopularPosts(
       QueryDocumentSnapshot a,
       QueryDocumentSnapshot b,
@@ -69,24 +81,28 @@ class _AllPostsScreenState extends State<AllPostsScreen> {
     final aData = a.data() as Map<String, dynamic>;
     final bData = b.data() as Map<String, dynamic>;
 
-    // 기존 게시글에 viewCount가 없으면 0으로 처리
-    final aViewCount =
-        (aData['viewCount'] as num?)?.toInt() ?? 0;
+    final aLikeCount =
+        (aData['likeCount'] as num?)?.toInt() ?? 0;
 
-    final bViewCount =
-        (bData['viewCount'] as num?)?.toInt() ?? 0;
+    final bLikeCount =
+        (bData['likeCount'] as num?)?.toInt() ?? 0;
 
-    final viewResult =
-    bViewCount.compareTo(aViewCount);
+    final likeResult = bLikeCount.compareTo(aLikeCount);
 
-    if (viewResult != 0) {
-      return viewResult;
+    if (likeResult != 0) {
+      return likeResult;
     }
 
     return _compareCreatedAt(a, b);
   }
 
-  // 선택된 카테고리에 맞게 게시글 정렬
+  // ==========================================
+  // 카테고리별 게시글 정렬 및 필터링
+  //
+  // 전체: 모든 게시글 최신순
+  // 인기: 추천수 1개 이상만 표시
+  // 공지: 공지사항 최신순
+  // ==========================================
   List<QueryDocumentSnapshot> _sortPosts(
       List<QueryDocumentSnapshot> documents,
       ) {
@@ -94,15 +110,29 @@ class _AllPostsScreenState extends State<AllPostsScreen> {
     List<QueryDocumentSnapshot>.from(documents);
 
     if (_selectedCategory == '인기') {
+      // 추천수가 0인 게시글 제외
+      sortedDocs.removeWhere((doc) {
+        final data = doc.data() as Map<String, dynamic>;
+
+        final likeCount =
+            (data['likeCount'] as num?)?.toInt() ?? 0;
+
+        return likeCount < 1;
+      });
+
+      // 추천수가 높은 순으로 정렬
       sortedDocs.sort(_comparePopularPosts);
     } else {
+      // 전체글 / 공지사항은 최신순
       sortedDocs.sort(_compareCreatedAt);
     }
 
     return sortedDocs;
   }
 
+  // ==========================================
   // 게시글 상세 화면 이동
+  // ==========================================
   void _openPostDetail(String postId) {
     Navigator.push(
       context,
@@ -116,11 +146,10 @@ class _AllPostsScreenState extends State<AllPostsScreen> {
 
   @override
   Widget build(BuildContext context) {
-    // 전체 및 인기 탭은 모든 게시글 조회
-    // 공지 탭은 공지 게시글만 조회
     Query query =
     FirebaseFirestore.instance.collection('posts');
 
+    // 공지 카테고리 선택 시 공지글만 조회
     if (_selectedCategory == '공지') {
       query = query.where(
         'category',
@@ -131,7 +160,9 @@ class _AllPostsScreenState extends State<AllPostsScreen> {
     return Scaffold(
       backgroundColor: Colors.white,
 
-      // 상단 AppBar
+      // ======================================
+      // 상단 앱바
+      // ======================================
       appBar: AppBar(
         backgroundColor: Colors.white,
         elevation: 0,
@@ -148,9 +179,9 @@ class _AllPostsScreenState extends State<AllPostsScreen> {
 
       body: Column(
         children: [
-          // ============================
-          // 1. 검색창
-          // ============================
+          // ==================================
+          // 게시글 검색
+          // ==================================
           Padding(
             padding: const EdgeInsets.symmetric(
               horizontal: 16,
@@ -160,12 +191,10 @@ class _AllPostsScreenState extends State<AllPostsScreen> {
               onTap: () => Navigator.push(
                 context,
                 MaterialPageRoute(
-                  builder: (_) =>
-                  const PostSearchScreen(),
+                  builder: (_) => const PostSearchScreen(),
                 ),
               ),
-              borderRadius:
-              BorderRadius.circular(10),
+              borderRadius: BorderRadius.circular(10),
               child: Container(
                 padding: const EdgeInsets.symmetric(
                   horizontal: 14,
@@ -173,8 +202,7 @@ class _AllPostsScreenState extends State<AllPostsScreen> {
                 ),
                 decoration: BoxDecoration(
                   color: const Color(0xFFF3F5F7),
-                  borderRadius:
-                  BorderRadius.circular(10),
+                  borderRadius: BorderRadius.circular(10),
                 ),
                 child: const Row(
                   children: [
@@ -197,9 +225,10 @@ class _AllPostsScreenState extends State<AllPostsScreen> {
             ),
           ),
 
-          // ============================
-          // 2. 카테고리 탭
-          // ============================
+          // ==================================
+          // 카테고리 선택
+          // 전체 / 인기 / 공지
+          // ==================================
           Padding(
             padding: const EdgeInsets.symmetric(
               horizontal: 16,
@@ -228,8 +257,7 @@ class _AllPostsScreenState extends State<AllPostsScreen> {
                       borderRadius:
                       BorderRadius.circular(8),
                       child: Container(
-                        padding:
-                        const EdgeInsets.symmetric(
+                        padding: const EdgeInsets.symmetric(
                           vertical: 8,
                         ),
                         alignment: Alignment.center,
@@ -262,9 +290,9 @@ class _AllPostsScreenState extends State<AllPostsScreen> {
 
           const SizedBox(height: 8),
 
-          // ============================
-          // 3. 게시글 목록
-          // ============================
+          // ==================================
+          // 게시글 목록
+          // ==================================
           Expanded(
             child: StreamBuilder<QuerySnapshot>(
               stream: query.snapshots(),
@@ -291,16 +319,19 @@ class _AllPostsScreenState extends State<AllPostsScreen> {
                   );
                 }
 
-                // 조회된 문서를 카테고리에 맞게 정렬
+                // 인기 카테고리에서는
+                // 추천수 1개 이상만 필터링
                 final docs = _sortPosts(
                   snapshot.data?.docs ?? [],
                 );
 
                 if (docs.isEmpty) {
-                  return const Center(
+                  return Center(
                     child: Text(
-                      '게시글이 없습니다.',
-                      style: TextStyle(
+                      _selectedCategory == '인기'
+                          ? '추천받은 인기글이 없습니다.'
+                          : '게시글이 없습니다.',
+                      style: const TextStyle(
                         color: Colors.grey,
                       ),
                     ),
@@ -308,14 +339,14 @@ class _AllPostsScreenState extends State<AllPostsScreen> {
                 }
 
                 return ListView.separated(
-                  padding:
-                  const EdgeInsets.symmetric(
+                  padding: const EdgeInsets.symmetric(
                     horizontal: 16,
                     vertical: 8,
                   ),
                   itemCount: docs.length,
                   separatorBuilder: (_, _) =>
                   const SizedBox(height: 12),
+
                   itemBuilder: (context, index) {
                     final post =
                     Post.fromFirestore(docs[index]);
@@ -327,13 +358,14 @@ class _AllPostsScreenState extends State<AllPostsScreen> {
                       BorderRadius.circular(12),
                       child: Row(
                         children: [
-                          // 썸네일
+                          // ==========================
+                          // 게시글 이미지
+                          // ==========================
                           Container(
                             width: 68,
                             height: 68,
                             decoration: BoxDecoration(
-                              color:
-                              const Color(0xFFE8ECEF),
+                              color: const Color(0xFFE8ECEF),
                               borderRadius:
                               BorderRadius.circular(12),
                               image: post.imageUrl != null
@@ -355,13 +387,14 @@ class _AllPostsScreenState extends State<AllPostsScreen> {
 
                           const SizedBox(width: 14),
 
-                          // 게시글 정보
                           Expanded(
                             child: Column(
                               crossAxisAlignment:
                               CrossAxisAlignment.start,
                               children: [
-                                // 제목
+                                // ======================
+                                // 게시글 제목
+                                // ======================
                                 Text(
                                   post.title,
                                   maxLines: 1,
@@ -377,94 +410,88 @@ class _AllPostsScreenState extends State<AllPostsScreen> {
 
                                 const SizedBox(height: 4),
 
+                                // ======================
                                 // 작성자
+                                // ======================
                                 Text(
                                   post.authorName,
                                   style: const TextStyle(
-                                    color:
-                                    Color(0xFF8A9098),
+                                    color: Color(0xFF8A9098),
                                     fontSize: 13,
                                   ),
                                 ),
 
                                 const SizedBox(height: 2),
 
-                                // 작성일 / 좋아요 / 댓글 / 조회수
+                                // ======================
+                                // 작성일 / 추천 / 댓글 / 조회
+                                // ======================
                                 Row(
                                   children: [
                                     Text(
                                       '${post.createdAt.year}.'
                                           '${post.createdAt.month.toString().padLeft(2, '0')}.'
                                           '${post.createdAt.day.toString().padLeft(2, '0')}',
-                                      style:
-                                      const TextStyle(
-                                        color: Color(
-                                          0xFF8A9098,
-                                        ),
+                                      style: const TextStyle(
+                                        color: Color(0xFF8A9098),
                                         fontSize: 12,
                                       ),
                                     ),
 
                                     const Spacer(),
 
-                                    // 좋아요
+                                    // 추천수
                                     const Icon(
                                       Icons.favorite_border,
                                       size: 14,
-                                      color:
-                                      Color(0xFF8A9098),
+                                      color: Color(0xFF8A9098),
                                     ),
+
                                     const SizedBox(width: 3),
+
                                     Text(
                                       '${post.likeCount}',
-                                      style:
-                                      const TextStyle(
+                                      style: const TextStyle(
                                         fontSize: 12,
-                                        color: Color(
-                                          0xFF8A9098,
-                                        ),
+                                        color: Color(0xFF8A9098),
                                       ),
                                     ),
 
                                     const SizedBox(width: 8),
 
-                                    // 댓글
+                                    // 댓글 수
                                     const Icon(
                                       Icons.chat_bubble_outline,
                                       size: 14,
-                                      color:
-                                      Color(0xFF8A9098),
+                                      color: Color(0xFF8A9098),
                                     ),
+
                                     const SizedBox(width: 3),
+
                                     Text(
                                       '${post.commentCount}',
-                                      style:
-                                      const TextStyle(
+                                      style: const TextStyle(
                                         fontSize: 12,
-                                        color: Color(
-                                          0xFF8A9098,
-                                        ),
+                                        color: Color(0xFF8A9098),
                                       ),
                                     ),
 
                                     const SizedBox(width: 8),
 
-                                    // 조회수
+                                    // 조회수 (표시만 함)
                                     const Icon(
                                       Icons.visibility_outlined,
                                       size: 14,
-                                      color:
-                                      Color(0xFF8A9098),
+                                      color: Color(0xFF8A9098),
                                     ),
+
                                     const SizedBox(width: 3),
+
                                     Text(
                                       '${post.viewCount}',
-                                      style:
-                                      const TextStyle(
+                                      style: const TextStyle(
                                         fontSize: 12,
-                                        color: Color(
-                                          0xFF8A9098,
-                                        ),
+                                        color: Color(0xFF8A9098),
                                       ),
                                     ),
                                   ],
@@ -483,19 +510,16 @@ class _AllPostsScreenState extends State<AllPostsScreen> {
         ],
       ),
 
-      // ============================
-      // 4. 글쓰기 버튼
-      // ============================
+      // ======================================
+      // 게시글 작성 버튼
+      // ======================================
       floatingActionButton: Padding(
-        padding: const EdgeInsets.only(
-          bottom: 12,
-        ),
+        padding: const EdgeInsets.only(bottom: 12),
         child: SizedBox(
           width: 54,
           height: 54,
           child: FloatingActionButton(
-            backgroundColor:
-            const Color(0xFF1E60E6),
+            backgroundColor: const Color(0xFF1E60E6),
             shape: const CircleBorder(),
             elevation: 4,
             onPressed: () => Navigator.push(
