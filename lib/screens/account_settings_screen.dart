@@ -1,19 +1,32 @@
+
 import 'package:flutter/material.dart';
+
+import '../services/auth_service.dart';
 import '../services/notification_service.dart';
 
 class AccountSettingsScreen extends StatefulWidget {
   const AccountSettingsScreen({super.key});
 
   @override
-  State<AccountSettingsScreen> createState() => _AccountSettingsScreenState();
+  State<AccountSettingsScreen> createState() =>
+      _AccountSettingsScreenState();
 }
 
-class _AccountSettingsScreenState extends State<AccountSettingsScreen> {
+class _AccountSettingsScreenState
+    extends State<AccountSettingsScreen> {
+  final _authService = AuthService();
+
   bool _commentNotificationEnabled = true;
+  bool _isSendingVerification = false;
+  bool _isCheckingVerification = false;
+  bool _isSendingPasswordReset = false;
+
+  bool _emailVerified = false;
 
   @override
   void initState() {
     super.initState();
+    _emailVerified = _authService.isEmailVerified;
     _loadNotificationSetting();
   }
 
@@ -27,8 +40,8 @@ class _AccountSettingsScreenState extends State<AccountSettingsScreen> {
       setState(() {
         _commentNotificationEnabled = enabled;
       });
-    } catch (e) {
-      debugPrint('알림 설정 로드 실패: $e');
+    } catch (error) {
+      debugPrint('알림 설정 로드 실패: $error');
     }
   }
 
@@ -53,8 +66,8 @@ class _AccountSettingsScreenState extends State<AccountSettingsScreen> {
           duration: const Duration(seconds: 2),
         ),
       );
-    } catch (e) {
-      debugPrint('알림 설정 저장 실패: $e');
+    } catch (error) {
+      debugPrint('알림 설정 저장 실패: $error');
 
       if (!mounted) return;
 
@@ -64,14 +77,130 @@ class _AccountSettingsScreenState extends State<AccountSettingsScreen> {
 
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text('알림 설정 저장에 실패했습니다.'),
+          content: Text(
+            '알림 설정 저장에 실패했습니다.',
+          ),
         ),
       );
     }
   }
 
+  void _showMessage(String message) {
+    if (!mounted) return;
+
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(message),
+      ),
+    );
+  }
+
+  // 이메일 인증 상태 새로고침
+  Future<void> _checkEmailVerification() async {
+    if (_isCheckingVerification) return;
+
+    setState(() {
+      _isCheckingVerification = true;
+    });
+
+    try {
+      final verified =
+      await _authService.checkEmailVerified();
+
+      if (!mounted) return;
+
+      setState(() {
+        _emailVerified = verified;
+      });
+
+      _showMessage(
+        verified
+            ? '이메일 인증이 완료되었습니다.'
+            : '아직 이메일 인증이 완료되지 않았습니다.',
+      );
+    } catch (error) {
+      _showMessage(
+        _authService.getErrorMessage(error),
+      );
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isCheckingVerification = false;
+        });
+      }
+    }
+  }
+
+  // 이메일 인증 메일 재발송
+  Future<void> _sendVerificationEmail() async {
+    if (_isSendingVerification) return;
+
+    setState(() {
+      _isSendingVerification = true;
+    });
+
+    try {
+      await _authService.sendVerificationEmail();
+
+      _showMessage(
+        '인증 메일 발송을 요청했습니다. 이메일을 확인해주세요.',
+      );
+    } catch (error) {
+      _showMessage(
+        _authService.getErrorMessage(error),
+      );
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isSendingVerification = false;
+        });
+      }
+    }
+  }
+
+  // 비밀번호 변경 링크 발송
+  Future<void> _sendPasswordResetEmail() async {
+    if (_isSendingPasswordReset) return;
+
+    final email = _authService.currentUser?.email;
+
+    if (email == null || email.isEmpty) {
+      _showMessage(
+        '계정 이메일을 확인할 수 없습니다.',
+      );
+      return;
+    }
+
+    setState(() {
+      _isSendingPasswordReset = true;
+    });
+
+    try {
+      await _authService.sendPasswordResetEmail(
+        email: email,
+      );
+
+      _showMessage(
+        '비밀번호 변경 링크 발송을 요청했습니다. 이메일을 확인해주세요.',
+      );
+    } catch (error) {
+      _showMessage(
+        _authService.getErrorMessage(error),
+      );
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isSendingPasswordReset = false;
+        });
+      }
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
+    final email =
+        _authService.currentUser?.email ?? '이메일 없음';
+
     return Scaffold(
       backgroundColor: const Color(0xFFF7F8FA),
       appBar: AppBar(
@@ -87,15 +216,174 @@ class _AccountSettingsScreenState extends State<AccountSettingsScreen> {
         elevation: 0,
         centerTitle: true,
         leading: IconButton(
-          icon: const Icon(Icons.arrow_back_ios_new, color: Colors.black87, size: 20),
+          icon: const Icon(
+            Icons.arrow_back_ios_new,
+            color: Colors.black87,
+            size: 20,
+          ),
           onPressed: () => Navigator.pop(context),
         ),
       ),
       body: ListView(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 18),
+        padding: const EdgeInsets.symmetric(
+          horizontal: 16,
+          vertical: 18,
+        ),
         children: [
+          // =========================
+          // 계정 정보
+          // =========================
           const Padding(
-            padding: EdgeInsets.only(left: 4, bottom: 10),
+            padding: EdgeInsets.only(
+              left: 4,
+              bottom: 10,
+            ),
+            child: Text(
+              '계정 정보',
+              style: TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.bold,
+                color: Color(0xFF8A9098),
+              ),
+            ),
+          ),
+
+          Container(
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(
+                color: const Color(0xFFE2E5EA),
+              ),
+            ),
+            child: Column(
+              children: [
+                ListTile(
+                  leading: const Icon(
+                    Icons.email_outlined,
+                    color: Color(0xFF1E60E6),
+                  ),
+                  title: const Text(
+                    '이메일',
+                    style: TextStyle(
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                  subtitle: Text(email),
+                ),
+
+                const Divider(height: 1),
+
+                ListTile(
+                  leading: Icon(
+                    _emailVerified
+                        ? Icons.verified_outlined
+                        : Icons.mark_email_unread_outlined,
+                    color: _emailVerified
+                        ? Colors.green
+                        : Colors.orange,
+                  ),
+                  title: const Text(
+                    '이메일 인증 상태',
+                    style: TextStyle(
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                  subtitle: Text(
+                    _emailVerified
+                        ? '인증 완료'
+                        : '인증되지 않음',
+                  ),
+                  trailing: _isCheckingVerification
+                      ? const SizedBox(
+                    width: 20,
+                    height: 20,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2,
+                    ),
+                  )
+                      : const Icon(
+                    Icons.refresh,
+                    color: Color(0xFF8A9098),
+                  ),
+                  onTap: _isCheckingVerification
+                      ? null
+                      : _checkEmailVerification,
+                ),
+
+                if (!_emailVerified) ...[
+                  const Divider(height: 1),
+                  ListTile(
+                    leading: const Icon(
+                      Icons.outgoing_mail,
+                      color: Color(0xFF1E60E6),
+                    ),
+                    title: const Text(
+                      '인증 메일 재발송',
+                    ),
+                    trailing: _isSendingVerification
+                        ? const SizedBox(
+                      width: 20,
+                      height: 20,
+                      child:
+                      CircularProgressIndicator(
+                        strokeWidth: 2,
+                      ),
+                    )
+                        : const Icon(
+                      Icons.chevron_right,
+                    ),
+                    onTap: _isSendingVerification
+                        ? null
+                        : _sendVerificationEmail,
+                  ),
+                ],
+
+                const Divider(height: 1),
+
+                ListTile(
+                  leading: const Icon(
+                    Icons.lock_reset,
+                    color: Color(0xFF1E60E6),
+                  ),
+                  title: const Text(
+                    '비밀번호 변경',
+                    style: TextStyle(
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                  subtitle: const Text(
+                    '이메일로 비밀번호 변경 링크 받기',
+                  ),
+                  trailing: _isSendingPasswordReset
+                      ? const SizedBox(
+                    width: 20,
+                    height: 20,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2,
+                    ),
+                  )
+                      : const Icon(
+                    Icons.chevron_right,
+                  ),
+                  onTap: _isSendingPasswordReset
+                      ? null
+                      : _sendPasswordResetEmail,
+                ),
+              ],
+            ),
+          ),
+
+          const SizedBox(height: 28),
+
+          // =========================
+          // 알림 설정 (기존 기능 유지)
+          // =========================
+          const Padding(
+            padding: EdgeInsets.only(
+              left: 4,
+              bottom: 10,
+            ),
             child: Text(
               '알림 설정',
               style: TextStyle(
@@ -105,14 +393,21 @@ class _AccountSettingsScreenState extends State<AccountSettingsScreen> {
               ),
             ),
           ),
+
           Container(
             decoration: BoxDecoration(
               color: Colors.white,
               borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: const Color(0xFFE2E5EA)),
+              border: Border.all(
+                color: const Color(0xFFE2E5EA),
+              ),
             ),
             child: SwitchListTile(
-              contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+              contentPadding:
+              const EdgeInsets.symmetric(
+                horizontal: 16,
+                vertical: 8,
+              ),
               secondary: Icon(
                 _commentNotificationEnabled
                     ? Icons.notifications_active_outlined
@@ -136,7 +431,10 @@ class _AccountSettingsScreenState extends State<AccountSettingsScreen> {
                   _commentNotificationEnabled
                       ? '내 게시물에 댓글이 달리면 알림을 받습니다.'
                       : '댓글 알림이 꺼져 있습니다.',
-                  style: const TextStyle(fontSize: 12, color: Color(0xFF8A9098)),
+                  style: const TextStyle(
+                    fontSize: 12,
+                    color: Color(0xFF8A9098),
+                  ),
                 ),
               ),
               value: _commentNotificationEnabled,

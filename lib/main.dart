@@ -8,6 +8,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 
 import 'screens/post_list_screen.dart';
 import 'screens/login_screen.dart';
+import 'screens/email_verification_screen.dart';
 
 import 'services/auth_service.dart';
 import 'services/notification_service.dart';
@@ -15,10 +16,8 @@ import 'services/notification_service.dart';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
-  // Firebase 초기화
   await Firebase.initializeApp();
 
-  // 알림 초기화는 앱 실행을 차단하지 않도록 처리
   unawaited(
     NotificationService.instance.initialize().catchError(
           (Object error) {
@@ -55,7 +54,7 @@ class AuthGate extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return StreamBuilder<User?>(
-      stream: AuthService().authStateChanges,
+      stream: AuthService().userChanges,
       builder: (context, snapshot) {
         if (snapshot.connectionState ==
             ConnectionState.waiting) {
@@ -77,80 +76,222 @@ class AuthGate extends StatelessWidget {
         }
 
         final user = snapshot.data;
-        if (user != null) {
-          return UserStatusCheckScreen(user: user);
+
+        if (user == null) {
+          return const LoginScreen();
         }
 
-        return const LoginScreen();
+        return UserStatusCheckScreen(
+          key: ValueKey(user.uid),
+          user: user,
+        );
       },
     );
   }
 }
 
-class UserStatusCheckScreen extends StatelessWidget {
+class UserStatusCheckScreen extends StatefulWidget {
   final User user;
-  const UserStatusCheckScreen({super.key, required this.user});
+
+  const UserStatusCheckScreen({
+    super.key,
+    required this.user,
+  });
+
+  @override
+  State<UserStatusCheckScreen> createState() =>
+      _UserStatusCheckScreenState();
+}
+
+class _UserStatusCheckScreenState
+    extends State<UserStatusCheckScreen> {
+  late Future<DocumentSnapshot<Map<String, dynamic>>>
+  _userDocumentFuture;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadUserDocument();
+  }
+
+  @override
+  void didUpdateWidget(
+      covariant UserStatusCheckScreen oldWidget,
+      ) {
+    super.didUpdateWidget(oldWidget);
+
+    if (oldWidget.user.uid != widget.user.uid) {
+      _loadUserDocument();
+    }
+  }
+
+  void _loadUserDocument() {
+    _userDocumentFuture = FirebaseFirestore.instance
+        .collection('users')
+        .doc(widget.user.uid)
+        .get();
+  }
+
+  Future<void> _signOutBlockedUser() async {
+    try {
+      await FirebaseAuth.instance.signOut();
+    } catch (error) {
+      debugPrint('차단된 사용자 로그아웃 실패: $error');
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
-    return FutureBuilder<DocumentSnapshot>(
-      future: FirebaseFirestore.instance.collection('users').doc(user.uid).get(),
+    return FutureBuilder<
+        DocumentSnapshot<Map<String, dynamic>>>(
+      future: _userDocumentFuture,
       builder: (context, snapshot) {
-        if (snapshot.connectionState == ConnectionState.waiting) {
+        if (snapshot.connectionState ==
+            ConnectionState.waiting) {
           return const Scaffold(
-            body: Center(child: CircularProgressIndicator()),
+            body: Center(
+              child: CircularProgressIndicator(),
+            ),
           );
         }
 
-        if (snapshot.hasData) {
-          if (!snapshot.data!.exists) {
-            // 회원 문서가 없는 경우 (방금 회원가입했거나 누락된 경우 자동 생성 후 통과)
-            final isSuper = user.email == 'admin@test.com';
-            FirebaseFirestore.instance.collection('users').doc(user.uid).set({
-              'uid': user.uid,
-              'email': user.email ?? '',
-              'nickname': user.displayName ?? '사용자',
-              'createdAt': FieldValue.serverTimestamp(),
-              'isAdmin': isSuper,
-              'role': isSuper ? 'admin' : 'user',
-            });
-            return const PostListScreen();
-          }
+        if (snapshot.hasError) {
+          debugPrint(
+            '사용자 상태 확인 실패: ${snapshot.error}',
+          );
 
-          final data = snapshot.data!.data() as Map<String, dynamic>;
-          final isDeleted = data['isDeleted'] == true;
-          final isSuspended = data['isSuspended'] == true;
-          Timestamp? suspendedUntil = data['suspendedUntil'];
-
-          bool suspendedActive = false;
-          if (isSuspended) {
-            if (suspendedUntil == null) {
-              suspendedActive = true; // 영구 정지
-            } else if (DateTime.now().isBefore(suspendedUntil.toDate())) {
-              suspendedActive = true; // 기간 정지 중
-            }
-          }
-
-          if (isDeleted || suspendedActive) {
-            FirebaseAuth.instance.signOut();
-
-            WidgetsBinding.instance.addPostFrameCallback((_) {
-              ScaffoldMessenger.of(context).showSnackBar(
-                SnackBar(
-                  content: Text(isDeleted
-                      ? '삭제된 계정입니다.'
-                      : '관리자에 의해 정지된 계정입니다.${suspendedUntil != null ? " (~${suspendedUntil.toDate().toString().split(" ")[0]})" : ""}'
-                  ),
-                  backgroundColor: Colors.red,
-                  duration: const Duration(seconds: 4),
+          return Scaffold(
+            body: Center(
+              child: Padding(
+                padding: const EdgeInsets.all(24),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Text(
+                      '사용자 정보를 확인할 수 없습니다.',
+                    ),
+                    const SizedBox(height: 16),
+                    FilledButton(
+                      onPressed: () {
+                        setState(_loadUserDocument);
+                      },
+                      child: const Text('다시 시도'),
+                    ),
+                    TextButton(
+                      onPressed:
+                          () => AuthService().signOut(),
+                      child: const Text('로그아웃'),
+                    ),
+                  ],
                 ),
-              );
-            });
+              ),
+            ),
+          );
+        }
 
-            return const LoginScreen();
+        final document = snapshot.data;
+
+        if (document == null) {
+          return const Scaffold(
+            body: Center(
+              child: CircularProgressIndicator(),
+            ),
+          );
+        }
+
+        // 회원가입 과정에서 Firestore 저장이
+        // 완료되지 않았다면 게시판 진입을 차단한다.
+        if (!document.exists) {
+          return Scaffold(
+            body: Center(
+              child: Padding(
+                padding: const EdgeInsets.all(24),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Text(
+                      '회원 정보가 등록되지 않았습니다.\n'
+                          '관리자에게 문의해주세요.',
+                      textAlign: TextAlign.center,
+                    ),
+                    const SizedBox(height: 16),
+                    FilledButton(
+                      onPressed: () {
+                        setState(_loadUserDocument);
+                      },
+                      child: const Text('다시 확인'),
+                    ),
+                    TextButton(
+                      onPressed:
+                          () => AuthService().signOut(),
+                      child: const Text('로그아웃'),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          );
+        }
+
+        final data = document.data() ?? {};
+
+        final isDeleted = data['isDeleted'] == true;
+        final isSuspended =
+            data['isSuspended'] == true;
+
+        final suspendedUntilValue =
+        data['suspendedUntil'];
+
+        final Timestamp? suspendedUntil =
+        suspendedUntilValue is Timestamp
+            ? suspendedUntilValue
+            : null;
+
+        bool suspendedActive = false;
+
+        if (isSuspended) {
+          if (suspendedUntil == null) {
+            suspendedActive = true;
+          } else if (DateTime.now().isBefore(
+            suspendedUntil.toDate(),
+          )) {
+            suspendedActive = true;
           }
         }
 
+        if (isDeleted || suspendedActive) {
+          WidgetsBinding.instance
+              .addPostFrameCallback((_) {
+            if (mounted) {
+              _signOutBlockedUser();
+            }
+          });
+
+          return Scaffold(
+            body: Center(
+              child: Padding(
+                padding: const EdgeInsets.all(24),
+                child: Text(
+                  isDeleted
+                      ? '삭제된 계정입니다.'
+                      : '관리자에 의해 정지된 계정입니다.',
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(
+                    color: Colors.red,
+                    fontSize: 16,
+                  ),
+                ),
+              ),
+            ),
+          );
+        }
+
+        // 이메일 미인증 사용자 접근 제한
+        if (!widget.user.emailVerified) {
+          return const EmailVerificationScreen();
+        }
+
+        // 이메일 인증 완료 + 정상 계정
         return const PostListScreen();
       },
     );
