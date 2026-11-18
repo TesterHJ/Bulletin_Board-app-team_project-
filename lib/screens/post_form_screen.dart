@@ -39,14 +39,13 @@ class _PostFormScreenState extends State<PostFormScreen> {
   Future<void> _checkAdminStatus() async {
     final user = FirebaseAuth.instance.currentUser;
     if (user != null) {
-      final email = user.email ?? '';
-      bool isAdmin = email == 'admin@test.com';
+      bool isAdmin = false;
 
       try {
         final doc = await FirebaseFirestore.instance.collection('users').doc(user.uid).get();
         if (doc.exists && doc.data() != null) {
           final data = doc.data()!;
-          if (data['isAdmin'] == true || data['role'] == 'admin') {
+          if (data['isAdmin'] == true || data['role'] == 'admin' || data['isSuperAdmin'] == true || data['role'] == 'super_admin') {
             isAdmin = true;
           }
         }

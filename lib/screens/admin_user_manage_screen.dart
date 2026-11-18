@@ -28,12 +28,26 @@ class _AdminUserManageScreenState extends State<AdminUserManageScreen>
     super.dispose();
   }
 
+  // 최상위 관리자 여부 확인 헬퍼 (데이터베이스 기반)
+  Future<bool> _isTargetSuperAdmin(String userId) async {
+    try {
+      final doc = await FirebaseFirestore.instance.collection('users').doc(userId).get();
+      if (!doc.exists) return false;
+      final data = doc.data()!;
+      return data['isSuperAdmin'] == true || data['role'] == 'super_admin';
+    } catch (e) {
+      return false;
+    }
+  }
+
   // 관리자 권한 토글 (최상위 관리자 보호)
   Future<void> _toggleAdminRole(String userId, String email, bool currentIsAdmin) async {
-    if (email == 'admin@test.com') {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('최상위 관리자(admin@test.com)의 권한은 변경할 수 없습니다.')),
-      );
+    if (await _isTargetSuperAdmin(userId)) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('최상위 관리자의 권한은 변경할 수 없습니다.')),
+        );
+      }
       return;
     }
 
@@ -64,10 +78,12 @@ class _AdminUserManageScreenState extends State<AdminUserManageScreen>
       );
       return;
     }
-    if (email == 'admin@test.com') {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('최상위 관리자(admin@test.com)는 정지할 수 없습니다.')),
-      );
+    if (await _isTargetSuperAdmin(userId)) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('최상위 관리자는 정지할 수 없습니다.')),
+        );
+      }
       return;
     }
 
@@ -135,7 +151,7 @@ class _AdminUserManageScreenState extends State<AdminUserManageScreen>
         });
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text(action == 'permanent' ? '계정이 영구 정지되었습니다.' : '계정이 ${action}일 동안 정지되었습니다.')),
+            SnackBar(content: Text(action == 'permanent' ? '계정이 영구 정지되었습니다.' : '계정이 $action일 동안 정지되었습니다.')),
           );
         }
       }
@@ -154,10 +170,12 @@ class _AdminUserManageScreenState extends State<AdminUserManageScreen>
       );
       return;
     }
-    if (email == 'admin@test.com') {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('최상위 관리자(admin@test.com)는 임시 삭제할 수 없습니다.')),
-      );
+    if (await _isTargetSuperAdmin(userId)) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('최상위 관리자는 임시 삭제할 수 없습니다.')),
+        );
+      }
       return;
     }
 
@@ -223,10 +241,12 @@ class _AdminUserManageScreenState extends State<AdminUserManageScreen>
       );
       return;
     }
-    if (email == 'admin@test.com') {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('최상위 관리자(admin@test.com)는 영구 삭제할 수 없습니다.')),
-      );
+    if (await _isTargetSuperAdmin(userId)) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('최상위 관리자는 영구 삭제할 수 없습니다.')),
+        );
+      }
       return;
     }
 
@@ -393,7 +413,7 @@ class _AdminUserManageScreenState extends State<AdminUserManageScreen>
             final userId = doc.id;
             final nickname = data['nickname'] ?? '이름 없음';
             final email = data['email'] ?? '이메일 없음';
-            final bool isSuperAdmin = (email == 'admin@test.com');
+            final bool isSuperAdmin = data['isSuperAdmin'] == true || data['role'] == 'super_admin';
             final bool isAdmin = isSuperAdmin || data['isAdmin'] == true || data['role'] == 'admin';
             final isSuspended = data['isSuspended'] == true;
             final bool isSelf = (userId == currentUserId);
@@ -492,30 +512,12 @@ class _AdminUserManageScreenState extends State<AdminUserManageScreen>
                           style: TextStyle(color: Colors.green.shade800, fontSize: 10, fontWeight: FontWeight.bold),
                         ),
                       ),
-                    if (showDeleted) ...[
-                      const SizedBox(width: 6),
-                      Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                        decoration: BoxDecoration(
-                          color: (data['deletedBy'] == 'admin') ? Colors.orange.shade100 : Colors.grey.shade200,
-                          borderRadius: BorderRadius.circular(4),
-                        ),
-                        child: Text(
-                          (data['deletedBy'] == 'admin') ? '관리자 삭제' : '회원 탈퇴',
-                          style: TextStyle(
-                            color: (data['deletedBy'] == 'admin') ? Colors.orange.shade800 : Colors.grey.shade700,
-                            fontSize: 10,
-                            fontWeight: FontWeight.bold,
-                          ),
-                        ),
-                      ),
-                    ],
                     if (isSuspended) ...[
                       const SizedBox(width: 6),
                       Container(
                         padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                         decoration: BoxDecoration(
-                          color: Colors.purple.shade100, // wait, red.shade100
+                          color: Colors.red.shade100,
                           borderRadius: BorderRadius.circular(4),
                         ),
                         child: Text(
