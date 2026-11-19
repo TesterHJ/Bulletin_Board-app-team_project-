@@ -113,6 +113,58 @@ class HomeScreen extends StatelessWidget {
   }
 
   // ==========================================
+  // 가장 많이 본 글 선정 (조회수 기준)
+  //
+  // 1. 조회수가 1 이상인 게시글만 선정
+  // 2. 조회수가 높은 순으로 정렬
+  // 3. 조회수가 같으면 최신 작성순
+  // 4. 최대 5개 표시
+  // ==========================================
+  static List<QueryDocumentSnapshot> _sortMostViewedPosts(
+      List<QueryDocumentSnapshot> documents,
+      ) {
+    final viewedDocs = documents.where((doc) {
+      final data = doc.data() as Map<String, dynamic>;
+      final viewCount = (data['viewCount'] as num?)?.toInt() ?? 0;
+      return viewCount >= 1;
+    }).toList();
+
+    viewedDocs.sort((a, b) {
+      final aData = a.data() as Map<String, dynamic>;
+      final bData = b.data() as Map<String, dynamic>;
+
+      final aViews = (aData['viewCount'] as num?)?.toInt() ?? 0;
+      final bViews = (bData['viewCount'] as num?)?.toInt() ?? 0;
+
+      final viewCompare = bViews.compareTo(aViews);
+
+      if (viewCompare != 0) {
+        return viewCompare;
+      }
+
+      final aTime = aData['createdAt'] as Timestamp?;
+      final bTime = bData['createdAt'] as Timestamp?;
+
+      if (aTime == null && bTime == null) {
+        return a.id.compareTo(b.id);
+      }
+
+      if (aTime == null) return 1;
+      if (bTime == null) return -1;
+
+      final timeCompare = bTime.compareTo(aTime);
+
+      if (timeCompare != 0) {
+        return timeCompare;
+      }
+
+      return a.id.compareTo(b.id);
+    });
+
+    return viewedDocs.take(5).toList();
+  }
+
+  // ==========================================
   // 게시글 상세 화면 이동
   // ==========================================
   void _openPostDetail(
@@ -561,6 +613,213 @@ class HomeScreen extends StatelessWidget {
 
                                   Text(
                                     '${post.likeCount}',
+                                    style: const TextStyle(
+                                      fontSize: 12,
+                                      color: Colors.grey,
+                                      fontWeight:
+                                      FontWeight.bold,
+                                    ),
+                                  ),
+                                ],
+                              ),
+
+                              const Spacer(),
+
+                              Text(
+                                post.title,
+                                maxLines: 2,
+                                overflow:
+                                TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  fontWeight:
+                                  FontWeight.bold,
+                                  fontSize: 14,
+                                  color: Colors.black87,
+                                ),
+                              ),
+
+                              const SizedBox(height: 6),
+
+                              Text(
+                                post.authorName,
+                                style: const TextStyle(
+                                  fontSize: 12,
+                                  color:
+                                  Color(0xFF8A9098),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      );
+                    },
+                  );
+                },
+              ),
+            ),
+
+            const SizedBox(height: 32),
+
+            // ==================================
+            // 2-1. 가장 많이 본 글
+            // 조회수 기준 TOP 5
+            // ==================================
+            Row(
+              mainAxisAlignment:
+              MainAxisAlignment.spaceBetween,
+              children: [
+                const Row(
+                  children: [
+                    Icon(
+                      Icons.visibility_outlined,
+                      color: Color(0xFF1E60E6),
+                      size: 20,
+                    ),
+                    SizedBox(width: 6),
+                    Text(
+                      '가장 많이 본 글',
+                      style: TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.bold,
+                        color: Colors.black87,
+                      ),
+                    ),
+                  ],
+                ),
+                IconButton(
+                  icon: const Icon(
+                    Icons.add,
+                    size: 20,
+                    color: Color(0xFF8A9098),
+                  ),
+                  onPressed: () =>
+                      onNavigateToCategory?.call('전체'),
+                ),
+              ],
+            ),
+
+            const SizedBox(height: 12),
+
+            SizedBox(
+              height: 170,
+              child: StreamBuilder<QuerySnapshot>(
+                stream: FirebaseFirestore.instance
+                    .collection('posts')
+                    .snapshots(),
+                builder: (context, snapshot) {
+                  if (snapshot.connectionState ==
+                      ConnectionState.waiting) {
+                    return const Center(
+                      child: CircularProgressIndicator(),
+                    );
+                  }
+
+                  if (snapshot.hasError) {
+                    debugPrint(
+                      '많이 본 글 로드 에러: ${snapshot.error}',
+                    );
+
+                    return const Center(
+                      child: Text(
+                        '많이 본 글을 불러오지 못했습니다.',
+                        style: TextStyle(
+                          color: Colors.grey,
+                        ),
+                      ),
+                    );
+                  }
+
+                  final docs = _sortMostViewedPosts(
+                    snapshot.data?.docs ?? [],
+                  );
+
+                  if (docs.isEmpty) {
+                    return const Center(
+                      child: Text(
+                        '조회된 게시글이 없습니다.',
+                        style: TextStyle(
+                          color: Colors.grey,
+                          fontSize: 13,
+                        ),
+                      ),
+                    );
+                  }
+
+                  return ListView.separated(
+                    scrollDirection: Axis.horizontal,
+                    itemCount: docs.length,
+                    separatorBuilder: (_, _) =>
+                    const SizedBox(width: 12),
+                    itemBuilder: (context, index) {
+                      final post =
+                      Post.fromFirestore(docs[index]);
+
+                      return InkWell(
+                        onTap: () => _openPostDetail(
+                          context,
+                          post.id,
+                        ),
+                        borderRadius:
+                        BorderRadius.circular(12),
+                        child: Container(
+                          width: 230,
+                          padding:
+                          const EdgeInsets.all(14),
+                          decoration: BoxDecoration(
+                            color:
+                            const Color(0xFFF7F8FA),
+                            borderRadius:
+                            BorderRadius.circular(12),
+                            border: Border.all(
+                              color:
+                              const Color(0xFFE2E5EA),
+                            ),
+                          ),
+                          child: Column(
+                            crossAxisAlignment:
+                            CrossAxisAlignment.start,
+                            children: [
+                              Row(
+                                children: [
+                                  Container(
+                                    padding:
+                                    const EdgeInsets
+                                        .symmetric(
+                                      horizontal: 6,
+                                      vertical: 2,
+                                    ),
+                                    decoration:
+                                    BoxDecoration(
+                                      color: Colors
+                                          .blue.shade50,
+                                      borderRadius:
+                                      BorderRadius
+                                          .circular(4),
+                                    ),
+                                    child: Text(
+                                      '조회 #${index + 1}',
+                                      style: const TextStyle(
+                                        color: Color(0xFF1E60E6),
+                                        fontSize: 10,
+                                        fontWeight:
+                                        FontWeight.bold,
+                                      ),
+                                    ),
+                                  ),
+
+                                  const Spacer(),
+
+                                  const Icon(
+                                    Icons.visibility_outlined,
+                                    size: 15,
+                                    color:
+                                    Color(0xFF8A9098),
+                                  ),
+
+                                  const SizedBox(width: 4),
+
+                                  Text(
+                                    '${post.viewCount}',
                                     style: const TextStyle(
                                       fontSize: 12,
                                       color: Colors.grey,

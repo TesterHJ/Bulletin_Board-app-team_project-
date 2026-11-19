@@ -30,6 +30,7 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
   String? _replyToAuthorName;
   bool _isUpdatingLike = false;
   bool _isSubmittingComment = false;
+  bool _isAdmin = false;
 
   DocumentReference<Map<String, dynamic>> get _postRef =>
       FirebaseFirestore.instance
@@ -40,6 +41,31 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
   void initState() {
     super.initState();
     _recordPostView();
+    _checkAdminStatus();
+  }
+
+  Future<void> _checkAdminStatus() async {
+    final user = FirebaseAuth.instance.currentUser;
+    if (user != null) {
+      bool isAdmin = false;
+
+      try {
+        final doc = await FirebaseFirestore.instance.collection('users').doc(user.uid).get();
+        if (doc.exists && doc.data() != null) {
+          final data = doc.data()!;
+          if (data['isAdmin'] == true || data['role'] == 'admin' || data['isSuperAdmin'] == true || data['role'] == 'super_admin') {
+            isAdmin = true;
+          }
+        }
+      } catch (e) {
+        debugPrint('관리자 권한 확인 실패: $e');
+      }
+
+      if (!mounted) return;
+      setState(() {
+        _isAdmin = isAdmin;
+      });
+    }
   }
 
   Future<void> _recordPostView() async {
@@ -1055,8 +1081,7 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
     final currentUserId =
         currentUser?.uid ?? 'guest';
 
-    final isAdmin =
-        currentUser?.email == 'admin@test.com';
+    final isAdmin = _isAdmin;
 
     return StreamBuilder<
         DocumentSnapshot<Map<String, dynamic>>>(

@@ -199,36 +199,25 @@ class _UserStatusCheckScreenState
           );
         }
 
-        // 회원가입 과정에서 Firestore 저장이
-        // 완료되지 않았다면 게시판 진입을 차단한다.
+        // 회원가입 직후 네트워크 지연으로 문서가 아직 생성되지 않은 경우 자동 생성 후 재시도 (Auto-healing)
         if (!document.exists) {
-          return Scaffold(
+          FirebaseFirestore.instance.collection('users').doc(widget.user.uid).set({
+            'uid': widget.user.uid,
+            'email': widget.user.email ?? '',
+            'nickname': widget.user.displayName ?? '사용자',
+            'createdAt': FieldValue.serverTimestamp(),
+            'commentNotification': true,
+          }).then((_) {
+            if (mounted) {
+              Future.delayed(const Duration(milliseconds: 500), () {
+                if (mounted) setState(_loadUserDocument);
+              });
+            }
+          });
+
+          return const Scaffold(
             body: Center(
-              child: Padding(
-                padding: const EdgeInsets.all(24),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    const Text(
-                      '회원 정보가 등록되지 않았습니다.\n'
-                          '관리자에게 문의해주세요.',
-                      textAlign: TextAlign.center,
-                    ),
-                    const SizedBox(height: 16),
-                    FilledButton(
-                      onPressed: () {
-                        setState(_loadUserDocument);
-                      },
-                      child: const Text('다시 확인'),
-                    ),
-                    TextButton(
-                      onPressed:
-                          () => AuthService().signOut(),
-                      child: const Text('로그아웃'),
-                    ),
-                  ],
-                ),
-              ),
+              child: CircularProgressIndicator(),
             ),
           );
         }

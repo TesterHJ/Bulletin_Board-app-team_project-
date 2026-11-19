@@ -19,6 +19,7 @@ class _MyPageScreenState extends State<MyPageScreen> {
   String _nickname = '로딩 중...';
   String _email = '';
   bool _isAdmin = false;
+  bool _isSuperAdmin = false;
 
   bool _isLoggingOut = false;
 
@@ -33,7 +34,8 @@ class _MyPageScreenState extends State<MyPageScreen> {
     if (user != null) {
       final email = user.email ?? '';
       String nickname = user.displayName ?? '사용자';
-      bool isAdmin = email == 'admin@test.com';
+      bool isAdmin = false;
+      bool isSuperAdmin = false;
 
       try {
         final doc = await FirebaseFirestore.instance
@@ -45,7 +47,10 @@ class _MyPageScreenState extends State<MyPageScreen> {
           if (data['nickname'] != null) {
             nickname = data['nickname'];
           }
-          if (data['isAdmin'] == true || data['role'] == 'admin') {
+          if (data['isSuperAdmin'] == true || data['role'] == 'super_admin') {
+            isSuperAdmin = true;
+            isAdmin = true;
+          } else if (data['isAdmin'] == true || data['role'] == 'admin') {
             isAdmin = true;
           }
         }
@@ -59,6 +64,7 @@ class _MyPageScreenState extends State<MyPageScreen> {
         _nickname = nickname;
         _email = email;
         _isAdmin = isAdmin;
+        _isSuperAdmin = isSuperAdmin;
       });
     }
   }
@@ -193,7 +199,27 @@ class _MyPageScreenState extends State<MyPageScreen> {
                           color: Colors.black87,
                         ),
                       ),
-                      if (_isAdmin) ...[
+                      if (_isSuperAdmin) ...[
+                        const SizedBox(width: 6),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 6,
+                            vertical: 2,
+                          ),
+                          decoration: BoxDecoration(
+                            color: Colors.purple.shade100,
+                            borderRadius: BorderRadius.circular(4),
+                          ),
+                          child: Text(
+                            '최상위 관리자',
+                            style: TextStyle(
+                              color: Colors.purple.shade800,
+                              fontSize: 11,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                        ),
+                      ] else if (_isAdmin) ...[
                         const SizedBox(width: 6),
                         Container(
                           padding: const EdgeInsets.symmetric(
