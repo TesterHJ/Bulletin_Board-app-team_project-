@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 
 import '../services/auth_service.dart';
 import '../services/notification_service.dart';
+import 'delete_account_dialog.dart';
 
 class AccountSettingsScreen extends StatefulWidget {
   const AccountSettingsScreen({super.key});
@@ -441,6 +442,25 @@ class _AccountSettingsScreenState
               onChanged: _toggleNotification,
             ),
           ),
+          const SizedBox(height: 32), // 간격 띄우기
+
+          // =========================
+          // 추가된 회원 탈퇴 버튼
+          // =========================
+          Center(
+            child: TextButton(
+              onPressed: () => showUserWithdrawalDialog(context),
+              child: const Text(
+                '계정 탈퇴',
+                style: TextStyle(
+                  color: Color(0xFF8A9098),
+                  fontSize: 13,
+                  decoration: TextDecoration.underline,
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(height: 24),
         ],
       ),
     );
