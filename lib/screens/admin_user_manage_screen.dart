@@ -512,6 +512,24 @@ class _AdminUserManageScreenState extends State<AdminUserManageScreen>
                           style: TextStyle(color: Colors.green.shade800, fontSize: 10, fontWeight: FontWeight.bold),
                         ),
                       ),
+                    if (showDeleted) ...[
+                      const SizedBox(width: 6),
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                        decoration: BoxDecoration(
+                          color: (data['deletedBy'] == 'admin') ? Colors.orange.shade100 : Colors.grey.shade200,
+                          borderRadius: BorderRadius.circular(4),
+                        ),
+                        child: Text(
+                          (data['deletedBy'] == 'admin') ? '관리자 삭제' : '회원 탈퇴',
+                          style: TextStyle(
+                            color: (data['deletedBy'] == 'admin') ? Colors.orange.shade800 : Colors.grey.shade700,
+                            fontSize: 10,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                      ),
+                    ],
                     if (isSuspended) ...[
                       const SizedBox(width: 6),
                       Container(
