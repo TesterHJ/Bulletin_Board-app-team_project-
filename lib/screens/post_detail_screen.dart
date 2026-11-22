@@ -115,6 +115,10 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
           .collection('likes')
           .doc(user.uid);
 
+      bool becamePopular = false;
+      String postAuthorId = '';
+      String postTitle = '';
+
       await FirebaseFirestore.instance.runTransaction(
             (transaction) async {
           final postSnapshot =
@@ -131,6 +135,11 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
 
           final currentCount =
               (postData['likeCount'] as num?)?.toInt() ?? 0;
+          final alreadyNotifiedPopular =
+              postData['isPopularNotified'] as bool? ?? false;
+
+          postAuthorId = postData['authorId'] as String? ?? '';
+          postTitle = postData['title'] as String? ?? '게시글';
 
           if (likeSnapshot.exists) {
             // 이미 추천했다면 추천 취소
@@ -150,12 +159,30 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
               'createdAt': FieldValue.serverTimestamp(),
             });
 
-            transaction.update(_postRef, {
-              'likeCount': currentCount + 1,
-            });
+            final newCount = currentCount + 1;
+            final Map<String, dynamic> updateData = {
+              'likeCount': newCount,
+            };
+
+            // 추천수 1개 이상이 되면 실시간 인기글 조건 달성 (최초 1회만 알림 발송)
+            if (newCount >= 1 && !alreadyNotifiedPopular) {
+              updateData['isPopularNotified'] = true;
+              becamePopular = true;
+            }
+
+            transaction.update(_postRef, updateData);
           }
         },
       );
+
+      // 인기글 조건 달성 시 작성자에게 알림 요청
+      if (becamePopular && postAuthorId.isNotEmpty) {
+        NotificationService.instance.requestPopularPostNotification(
+          postAuthorId: postAuthorId,
+          postTitle: postTitle,
+          postId: widget.postId,
+        );
+      }
     } on FirebaseException catch (e) {
       debugPrint(
         '좋아요 오류: ${e.code} / ${e.message}',

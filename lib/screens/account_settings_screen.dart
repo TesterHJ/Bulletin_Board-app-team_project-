@@ -18,6 +18,7 @@ class _AccountSettingsScreenState
   final _authService = AuthService();
 
   bool _commentNotificationEnabled = true;
+  bool _popularNotificationEnabled = true;
   bool _isSendingVerification = false;
   bool _isCheckingVerification = false;
   bool _isSendingPasswordReset = false;
@@ -33,13 +34,16 @@ class _AccountSettingsScreenState
 
   Future<void> _loadNotificationSetting() async {
     try {
-      final enabled = await NotificationService.instance
+      final commentEnabled = await NotificationService.instance
           .getCommentNotificationEnabled();
+      final popularEnabled = await NotificationService.instance
+          .getPopularNotificationEnabled();
 
       if (!mounted) return;
 
       setState(() {
-        _commentNotificationEnabled = enabled;
+        _commentNotificationEnabled = commentEnabled;
+        _popularNotificationEnabled = popularEnabled;
       });
     } catch (error) {
       debugPrint('알림 설정 로드 실패: $error');
@@ -74,6 +78,46 @@ class _AccountSettingsScreenState
 
       setState(() {
         _commentNotificationEnabled = !value;
+      });
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            '알림 설정 저장에 실패했습니다.',
+          ),
+        ),
+      );
+    }
+  }
+
+  Future<void> _togglePopularNotification(bool value) async {
+    setState(() {
+      _popularNotificationEnabled = value;
+    });
+
+    try {
+      await NotificationService.instance
+          .setPopularNotificationEnabled(value);
+
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            value
+                ? '인기글 알림이 활성화되었습니다.'
+                : '인기글 알림이 비활성화되었습니다.',
+          ),
+          duration: const Duration(seconds: 2),
+        ),
+      );
+    } catch (error) {
+      debugPrint('인기글 알림 설정 저장 실패: $error');
+
+      if (!mounted) return;
+
+      setState(() {
+        _popularNotificationEnabled = !value;
       });
 
       ScaffoldMessenger.of(context).showSnackBar(
@@ -403,43 +447,92 @@ class _AccountSettingsScreenState
                 color: const Color(0xFFE2E5EA),
               ),
             ),
-            child: SwitchListTile(
-              contentPadding:
-              const EdgeInsets.symmetric(
-                horizontal: 16,
-                vertical: 8,
-              ),
-              secondary: Icon(
-                _commentNotificationEnabled
-                    ? Icons.notifications_active_outlined
-                    : Icons.notifications_off_outlined,
-                color: _commentNotificationEnabled
-                    ? const Color(0xFF1E60E6)
-                    : const Color(0xFF4A4E54),
-                size: 22,
-              ),
-              title: const Text(
-                '댓글 알림',
-                style: TextStyle(
-                  color: Colors.black87,
-                  fontSize: 15,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-              subtitle: Padding(
-                padding: const EdgeInsets.only(top: 2),
-                child: Text(
-                  _commentNotificationEnabled
-                      ? '내 게시물에 댓글이 달리면 알림을 받습니다.'
-                      : '댓글 알림이 꺼져 있습니다.',
-                  style: const TextStyle(
-                    fontSize: 12,
-                    color: Color(0xFF8A9098),
+            child: Column(
+              children: [
+                SwitchListTile(
+                  contentPadding:
+                  const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 8,
                   ),
+                  secondary: Icon(
+                    _commentNotificationEnabled
+                        ? Icons.notifications_active_outlined
+                        : Icons.notifications_off_outlined,
+                    color: _commentNotificationEnabled
+                        ? const Color(0xFF1E60E6)
+                        : const Color(0xFF4A4E54),
+                    size: 22,
+                  ),
+                  title: const Text(
+                    '댓글 알림',
+                    style: TextStyle(
+                      color: Colors.black87,
+                      fontSize: 15,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                  subtitle: Padding(
+                    padding: const EdgeInsets.only(top: 2),
+                    child: Text(
+                      _commentNotificationEnabled
+                          ? '내 게시물에 댓글이 달리면 알림을 받습니다.'
+                          : '댓글 알림이 꺼져 있습니다.',
+                      style: const TextStyle(
+                        fontSize: 12,
+                        color: Color(0xFF8A9098),
+                      ),
+                    ),
+                  ),
+                  value: _commentNotificationEnabled,
+                  onChanged: _toggleNotification,
                 ),
-              ),
-              value: _commentNotificationEnabled,
-              onChanged: _toggleNotification,
+                const Divider(
+                  height: 1,
+                  thickness: 1,
+                  indent: 16,
+                  endIndent: 16,
+                  color: Color(0xFFF0F2F5),
+                ),
+                SwitchListTile(
+                  contentPadding:
+                  const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 8,
+                  ),
+                  secondary: Icon(
+                    _popularNotificationEnabled
+                        ? Icons.local_fire_department
+                        : Icons.local_fire_department_outlined,
+                    color: _popularNotificationEnabled
+                        ? Colors.deepOrange
+                        : const Color(0xFF4A4E54),
+                    size: 22,
+                  ),
+                  title: const Text(
+                    '인기글 알림',
+                    style: TextStyle(
+                      color: Colors.black87,
+                      fontSize: 15,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                  subtitle: Padding(
+                    padding: const EdgeInsets.only(top: 2),
+                    child: Text(
+                      _popularNotificationEnabled
+                          ? '내 게시물이 실시간 인기글에 등록되면 알림을 받습니다.'
+                          : '인기글 알림이 꺼져 있습니다.',
+                      style: const TextStyle(
+                        fontSize: 12,
+                        color: Color(0xFF8A9098),
+                      ),
+                    ),
+                  ),
+                  value: _popularNotificationEnabled,
+                  onChanged: _togglePopularNotification,
+                ),
+              ],
             ),
           ),
           const SizedBox(height: 32), // 간격 띄우기

@@ -34,7 +34,7 @@ exports.sendCommentNotification = onDocumentCreated(
     if (!snap) return;
 
     const data = snap.data();
-    const { recipientToken, title, body, postId, sent } = data;
+    const { recipientToken, title, body, postId, type, sent } = data;
 
     // 이미 전송된 알림이면 무시
     if (sent) return;
@@ -45,7 +45,7 @@ exports.sendCommentNotification = onDocumentCreated(
       notification: { title, body },
       data: {
         postId: postId ?? "",
-        type: "comment",
+        type: type || "comment",
       },
       android: {
         notification: {

@@ -47,6 +47,8 @@ class NotificationService {
 
   static const String _prefKey =
       'comment_notification_enabled';
+  static const String _popularPrefKey =
+      'popular_notification_enabled';
 
   // 알림 서비스 초기화
   Future<void> initialize() async {
@@ -245,6 +247,33 @@ class NotificationService {
     return prefs.getBool(_prefKey) ?? true;
   }
 
+  // 인기글 알림 설정 On/Off
+  Future<void> setPopularNotificationEnabled(
+      bool enabled,
+      ) async {
+    final prefs = await SharedPreferences.getInstance();
+
+    await prefs.setBool(_popularPrefKey, enabled);
+
+    final user = _auth.currentUser;
+
+    if (user == null) return;
+
+    await _firestore
+        .collection('users')
+        .doc(user.uid)
+        .update({
+      'popularNotification': enabled,
+    });
+  }
+
+  // 현재 인기글 알림 설정 조회
+  Future<bool> getPopularNotificationEnabled() async {
+    final prefs = await SharedPreferences.getInstance();
+
+    return prefs.getBool(_popularPrefKey) ?? true;
+  }
+
   // 댓글 알림 요청
   Future<void> requestCommentNotification({
     required String postAuthorId,
@@ -291,6 +320,47 @@ class NotificationService {
       'title': '새 댓글이 달렸어요',
       'body':
       '$commenterName님이 "$postTitle" 게시물에 댓글을 남겼습니다.',
+      'createdAt': FieldValue.serverTimestamp(),
+      'sent': false,
+    });
+  }
+
+  // 실시간 인기글 알림 요청
+  Future<void> requestPopularPostNotification({
+    required String postAuthorId,
+    required String postTitle,
+    required String postId,
+  }) async {
+    // 게시물 작성자의 알림 설정 확인
+    final authorDoc = await _firestore
+        .collection('users')
+        .doc(postAuthorId)
+        .get();
+
+    if (!authorDoc.exists) return;
+
+    final authorData = authorDoc.data();
+
+    if (authorData == null) return;
+
+    final notificationEnabled =
+        authorData['popularNotification'] ?? true;
+
+    final fcmToken = authorData['fcmToken'] as String?;
+
+    if (notificationEnabled != true || fcmToken == null) {
+      return;
+    }
+
+    // Cloud Functions 트리거용 알림 요청
+    await _firestore.collection('notifications').add({
+      'type': 'popular',
+      'recipientId': postAuthorId,
+      'recipientToken': fcmToken,
+      'postId': postId,
+      'postTitle': postTitle,
+      'title': '실시간 인기글 등극 🔥',
+      'body': '작성하신 "$postTitle" 게시글이 실시간 인기글에 선정되었습니다!',
       'createdAt': FieldValue.serverTimestamp(),
       'sent': false,
     });
