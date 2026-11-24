@@ -303,17 +303,18 @@ class NotificationService {
     final notificationEnabled =
         authorData['commentNotification'] ?? true;
 
-    final fcmToken = authorData['fcmToken'] as String?;
-
-    if (notificationEnabled != true || fcmToken == null) {
+    // 알림 설정이 꺼져있는 경우에만 전송 안 함 (fcmToken 여부와 상관없이 인앱 알림함에 저장)
+    if (notificationEnabled != true) {
       return;
     }
 
-    // Cloud Functions 트리거용 알림 요청
+    final fcmToken = authorData['fcmToken'] as String?;
+
+    // Firestore notifications 컬렉션에 알림 저장 (인앱 알림함 및 Cloud Functions 공용)
     await _firestore.collection('notifications').add({
       'type': 'comment',
       'recipientId': postAuthorId,
-      'recipientToken': fcmToken,
+      'recipientToken': fcmToken ?? '',
       'postId': postId,
       'postTitle': postTitle,
       'commenterName': commenterName,
@@ -346,17 +347,18 @@ class NotificationService {
     final notificationEnabled =
         authorData['popularNotification'] ?? true;
 
-    final fcmToken = authorData['fcmToken'] as String?;
-
-    if (notificationEnabled != true || fcmToken == null) {
+    // 알림 설정이 꺼져있는 경우에만 전송 안 함 (fcmToken 여부와 상관없이 인앱 알림함에 저장)
+    if (notificationEnabled != true) {
       return;
     }
 
-    // Cloud Functions 트리거용 알림 요청
+    final fcmToken = authorData['fcmToken'] as String?;
+
+    // Firestore notifications 컬렉션에 알림 저장 (인앱 알림함 및 Cloud Functions 공용)
     await _firestore.collection('notifications').add({
       'type': 'popular',
       'recipientId': postAuthorId,
-      'recipientToken': fcmToken,
+      'recipientToken': fcmToken ?? '',
       'postId': postId,
       'postTitle': postTitle,
       'title': '실시간 인기글 등극 🔥',
