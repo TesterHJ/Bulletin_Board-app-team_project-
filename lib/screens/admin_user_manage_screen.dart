@@ -86,6 +86,7 @@ class _AdminUserManageScreenState extends State<AdminUserManageScreen>
       }
       return;
     }
+    if (!mounted) return;
 
     final action = await showDialog<String>(
       context: context,
@@ -178,6 +179,7 @@ class _AdminUserManageScreenState extends State<AdminUserManageScreen>
       }
       return;
     }
+    if (!mounted) return;
 
     final confirmed = await showDialog<bool>(
       context: context,
@@ -249,6 +251,7 @@ class _AdminUserManageScreenState extends State<AdminUserManageScreen>
       }
       return;
     }
+    if (!mounted) return;
 
     final confirmed = await showDialog<bool>(
       context: context,
@@ -406,7 +409,7 @@ class _AdminUserManageScreenState extends State<AdminUserManageScreen>
         return ListView.separated(
           padding: const EdgeInsets.all(16),
           itemCount: filteredDocs.length,
-          separatorBuilder: (_, __) => const SizedBox(height: 10),
+          separatorBuilder: (_, _) => const SizedBox(height: 10),
           itemBuilder: (context, index) {
             final doc = filteredDocs[index];
             final data = doc.data() as Map<String, dynamic>;

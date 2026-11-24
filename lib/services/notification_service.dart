@@ -1,7 +1,7 @@
-
 import 'dart:async';
 import 'dart:io';
 
+import 'package:flutter/foundation.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
@@ -67,7 +67,7 @@ class NotificationService {
         }
       },
       onError: (Object error) {
-        print('인증 상태 확인 오류: $error');
+        debugPrint('인증 상태 확인 오류: $error');
       },
     );
 
@@ -81,7 +81,7 @@ class NotificationService {
         }
       },
       onError: (Object error) {
-        print('FCM 토큰 갱신 오류: $error');
+        debugPrint('FCM 토큰 갱신 오류: $error');
       },
     );
 
@@ -99,7 +99,7 @@ class NotificationService {
                   AuthorizationStatus.provisional;
 
       if (!_permissionGranted) {
-        print('알림 권한이 허용되지 않았습니다.');
+        debugPrint('알림 권한이 허용되지 않았습니다.');
         return;
       }
 
@@ -134,9 +134,9 @@ class NotificationService {
         unawaited(_saveTokenSafely(user));
       }
 
-      print('알림 서비스 초기화 완료');
+      debugPrint('알림 서비스 초기화 완료');
     } catch (error) {
-      print('알림 서비스 초기화 오류: $error');
+      debugPrint('알림 서비스 초기화 오류: $error');
     }
   }
 
@@ -163,7 +163,7 @@ class NotificationService {
           iOS: const DarwinNotificationDetails(),
         ),
       ).catchError((Object error) {
-        print('로컬 알림 표시 오류: $error');
+        debugPrint('로컬 알림 표시 오류: $error');
       }),
     );
   }
@@ -193,7 +193,7 @@ class NotificationService {
 
       await _updateTokenSafely(user, token);
     } catch (error) {
-      print('FCM 토큰 조회 오류: $error');
+      debugPrint('FCM 토큰 조회 오류: $error');
     }
   }
 
@@ -212,11 +212,11 @@ class NotificationService {
         'fcmToken': token,
       }, SetOptions(merge: true));
 
-      print('FCM 토큰 저장 완료');
+      debugPrint('FCM 토큰 저장 완료');
     } on FirebaseException catch (error) {
-      print('FCM 토큰 Firestore 저장 실패: ${error.code}');
+      debugPrint('FCM 토큰 Firestore 저장 실패: ${error.code}');
     } catch (error) {
-      print('FCM 토큰 저장 오류: $error');
+      debugPrint('FCM 토큰 저장 오류: $error');
     }
   }
 
@@ -303,18 +303,17 @@ class NotificationService {
     final notificationEnabled =
         authorData['commentNotification'] ?? true;
 
-    // 알림 설정이 꺼져있는 경우에만 전송 안 함 (fcmToken 여부와 상관없이 인앱 알림함에 저장)
-    if (notificationEnabled != true) {
+    final fcmToken = authorData['fcmToken'] as String?;
+
+    if (notificationEnabled != true || fcmToken == null) {
       return;
     }
 
-    final fcmToken = authorData['fcmToken'] as String?;
-
-    // Firestore notifications 컬렉션에 알림 저장 (인앱 알림함 및 Cloud Functions 공용)
+    // Cloud Functions 트리거용 알림 요청
     await _firestore.collection('notifications').add({
       'type': 'comment',
       'recipientId': postAuthorId,
-      'recipientToken': fcmToken ?? '',
+      'recipientToken': fcmToken,
       'postId': postId,
       'postTitle': postTitle,
       'commenterName': commenterName,
@@ -347,18 +346,17 @@ class NotificationService {
     final notificationEnabled =
         authorData['popularNotification'] ?? true;
 
-    // 알림 설정이 꺼져있는 경우에만 전송 안 함 (fcmToken 여부와 상관없이 인앱 알림함에 저장)
-    if (notificationEnabled != true) {
+    final fcmToken = authorData['fcmToken'] as String?;
+
+    if (notificationEnabled != true || fcmToken == null) {
       return;
     }
 
-    final fcmToken = authorData['fcmToken'] as String?;
-
-    // Firestore notifications 컬렉션에 알림 저장 (인앱 알림함 및 Cloud Functions 공용)
+    // Cloud Functions 트리거용 알림 요청
     await _firestore.collection('notifications').add({
       'type': 'popular',
       'recipientId': postAuthorId,
-      'recipientToken': fcmToken ?? '',
+      'recipientToken': fcmToken,
       'postId': postId,
       'postTitle': postTitle,
       'title': '실시간 인기글 등극 🔥',

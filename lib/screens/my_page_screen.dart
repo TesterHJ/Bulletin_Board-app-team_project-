@@ -272,7 +272,7 @@ class _MyPageScreenState extends State<MyPageScreen> {
                 return _buildMenuItem(
                   icon: Icons.article_outlined,
                   title: '내가 쓴 글',
-                  trailingText: '${count}개',
+                  trailingText: '$count개',
                   onTap: () {
                     Navigator.push(
                       context,
@@ -294,7 +294,7 @@ class _MyPageScreenState extends State<MyPageScreen> {
                 return _buildMenuItem(
                   icon: Icons.chat_bubble_outline,
                   title: '내가 쓴 댓글',
-                  trailingText: '${count}개',
+                  trailingText: '$count개',
                   onTap: () {
                     Navigator.push(
                       context,

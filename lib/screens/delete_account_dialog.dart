@@ -39,7 +39,7 @@ Future<void> showUserWithdrawalDialog(BuildContext context) async {
         await FirebaseFirestore.instance.collection('users').doc(user.uid).update({
           'isDeleted': true, // 이 값을 true로 주면 관리자 화면 '임시 삭제' 탭으로 자동 이동됨
           'deletedAt': FieldValue.serverTimestamp(),
-          'deletedBy': 'user', // 이 값을 'user'로 주면 관리자 화면에 회색 '회원 탈퇴' 뱃지가 자동으로 뜸
+          'deletedBy': 'user', // 이 값을 user로 주면 관리자 화면에 회색 '회원 탈퇴' 뱃지가 자동으로 뜸
         });
 
         // 3. 로그아웃 후 로그인 화면으로 강제 이동
