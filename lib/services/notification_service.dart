@@ -208,9 +208,9 @@ class NotificationService {
       await _firestore
           .collection('users')
           .doc(user.uid)
-          .update({
+          .set({
         'fcmToken': token,
-      });
+      }, SetOptions(merge: true));
 
       print('FCM 토큰 저장 완료');
     } on FirebaseException catch (error) {
