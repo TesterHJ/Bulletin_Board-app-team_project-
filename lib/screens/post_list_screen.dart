@@ -14,6 +14,7 @@ class PostListScreen extends StatefulWidget {
 class _PostListScreenState extends State<PostListScreen> {
   int _currentNavIndex = 0;
   String _allPostsInitialCategory = '전체';
+  final GlobalKey<MyPageScreenState> _myPageKey = GlobalKey<MyPageScreenState>();
 
   void _switchToCategory(String category) {
     setState(() {
@@ -28,7 +29,7 @@ class _PostListScreenState extends State<PostListScreen> {
       HomeScreen(onNavigateToCategory: _switchToCategory),
       AllPostsScreen(initialCategory: _allPostsInitialCategory),
       const PostSearchScreen(),
-      const MyPageScreen(),
+      MyPageScreen(key: _myPageKey),
     ];
 
     return Scaffold(
@@ -51,6 +52,9 @@ class _PostListScreenState extends State<PostListScreen> {
             setState(() {
               _currentNavIndex = index;
             });
+            if (index == 3) {
+              _myPageKey.currentState?.refreshData();
+            }
           },
           type: BottomNavigationBarType.fixed,
           backgroundColor: Colors.white,

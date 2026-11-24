@@ -109,7 +109,7 @@ class HomeScreen extends StatelessWidget {
       return a.id.compareTo(b.id);
     });
 
-    return sortedDocs.take(8).toList();
+    return sortedDocs.take(3).toList();
   }
 
   // ==========================================

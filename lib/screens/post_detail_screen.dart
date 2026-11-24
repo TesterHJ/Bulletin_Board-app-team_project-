@@ -1039,12 +1039,12 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
                   height: 32,
                   decoration: BoxDecoration(
                     shape: BoxShape.circle,
-                    color: Colors.grey.shade300,
+                    color: Colors.grey.shade200,
                   ),
-                  child: const Icon(
-                    Icons.location_on,
+                  child: Icon(
+                    Icons.person,
                     size: 18,
-                    color: Colors.white,
+                    color: Colors.grey.shade600,
                   ),
                 ),
                 const SizedBox(width: 10),

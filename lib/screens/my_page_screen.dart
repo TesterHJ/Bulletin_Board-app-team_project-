@@ -11,10 +11,10 @@ class MyPageScreen extends StatefulWidget {
   const MyPageScreen({super.key});
 
   @override
-  State<MyPageScreen> createState() => _MyPageScreenState();
+  State<MyPageScreen> createState() => MyPageScreenState();
 }
 
-class _MyPageScreenState extends State<MyPageScreen> {
+class MyPageScreenState extends State<MyPageScreen> {
   // 실제 로그인한 사용자 정보 기반으로 동적 표시
   String _nickname = '로딩 중...';
   String _email = '';
@@ -27,6 +27,13 @@ class _MyPageScreenState extends State<MyPageScreen> {
   void initState() {
     super.initState();
     _loadUserInfo();
+  }
+
+  Future<void> refreshData() async {
+    await _loadUserInfo();
+    if (mounted) {
+      setState(() {});
+    }
   }
 
   Future<void> _loadUserInfo() async {
