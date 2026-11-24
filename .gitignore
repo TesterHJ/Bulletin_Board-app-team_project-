@@ -53,6 +53,9 @@ app.*.map.json
 # Firebase & Sensitive Keys
 android/app/google-services.json
 ios/Runner/GoogleService-Info.plist
+functions/node_modules/
+.firebaserc
+firebase.json
 lib/firebase_options.dart
 *.key
 *.keystore
