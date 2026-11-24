@@ -12,6 +12,7 @@ import 'screens/email_verification_screen.dart';
 
 import 'services/auth_service.dart';
 import 'services/notification_service.dart';
+import 'widgets/offline_banner_wrapper.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -43,6 +44,8 @@ class BoardApp extends StatelessWidget {
         ),
         useMaterial3: true,
       ),
+      builder: (context, child) =>
+          OfflineBannerWrapper(child: child ?? const SizedBox()),
       home: const AuthGate(),
     );
   }
