@@ -120,25 +120,3 @@ lib/
 functions/
 └── index.js                   # Node.js 22 기반 FCM 알림 발송 Cloud Functions
 ```
-
----
-
-## 🚀 시작하기 (Getting Started)
-
-### 1. 저장소 클론 및 패키지 설치
-```bash
-git clone https://github.com/TesterHJ/Bulletin_Board-app-team_project-.git
-cd Bulletin_Board-app-team_project-
-flutter pub get
-```
-
-### 2. Firebase 설정
-- Firebase Console에서 프로젝트 생성 후 `google-services.json` 파일 생성
-- `android/app/google-services.json` 경로에 배치
-
-### 3. 앱 실행
-```bash
-flutter run
-```
-
----
