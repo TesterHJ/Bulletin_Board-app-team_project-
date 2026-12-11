@@ -142,6 +142,3 @@ flutter run
 ```
 
 ---
-
-## 📄 라이선스 (License)
-This project is private for the team project.
